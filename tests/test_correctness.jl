@@ -1,0 +1,151 @@
+# Unit test tự động cho negFIN.
+#
+#   julia tests/test_correctness.jl
+#
+# Gồm:
+#  1. Ví dụ trong bài báo (Table 1).
+#  2. So với thuật toán vét cạn trên nhiều CSDL ngẫu nhiên nhỏ.
+#  3. Các trường hợp biên.
+#  4. I/O định dạng SPMF và tham số dòng lệnh.
+#  5. So khớp với SPMF (nếu đã sinh tests/spmf_reference/ bằng tests/make_spmf_reference.jl);
+#     báo cáo tỉ lệ đúng ra results/spmf_comparison.md.
+
+using Test, Random, Printf
+include(joinpath(@__DIR__, "..", "src", "NegFIN.jl"))
+using .NegFIN
+include(joinpath(@__DIR__, "configs.jl"))
+
+"""Tham chiếu vét cạn: duyệt mọi tập con của tập item (chỉ dùng cho CSDL nhỏ)."""
+function brute_force(db, minsup)
+    th = min_support_count(length(db), minsup)
+    items = sort!(unique(reduce(vcat, db; init = Int[])))
+    sets = [Set(tx) for tx in db]
+    out = Dict{Vector{Int},Int}()
+    for mask in 1:(2^length(items) - 1)
+        P = [items[b] for b in 1:length(items) if (mask >> (b - 1)) & 1 == 1]
+        sup = count(s -> all(in(s), P), sets)
+        sup >= th && (out[P] = sup)
+    end
+    return out
+end
+
+random_db(rng, ntrans, nitems, maxlen) =
+    [rand(rng, 1:nitems, rand(rng, 1:maxlen)) for _ in 1:ntrans]
+
+# Ví dụ Table 1 trong bài báo: a=1, b=2, c=3, d=4, e=5, f=6, g=7, h=8, i=9
+const PAPER_DB = [[5, 2, 7, 4], [3, 5, 2, 1], [3, 2, 1, 9], [1, 4, 8], [1, 4, 3, 2, 6]]
+
+@testset "negFIN" begin
+
+    @testset "Ví dụ trong bài báo (minsup = 0.4)" begin
+        expected = Dict([1] => 4, [2] => 4, [3] => 3, [4] => 3, [5] => 2,
+                        [1, 2] => 3, [1, 3] => 3, [1, 4] => 2, [2, 3] => 3,
+                        [2, 4] => 2, [2, 5] => 2, [1, 2, 3] => 3)
+        @test to_dict(negfin_basic(PAPER_DB, 0.4)) == expected
+        @test read_spmf(joinpath(ROOT, "data", "toy", "paper_example.txt")) == PAPER_DB
+    end
+
+    @testset "CSDL toy contextPasquier99 (ví dụ của SPMF, minsup = 0.4)" begin
+        db = read_spmf(joinpath(ROOT, "data", "toy", "contextPasquier99.txt"))
+        @test to_dict(negfin_basic(db, 0.4)) == brute_force(db, 0.4)
+        @test length(negfin_basic(db, 0.4)) == 15
+    end
+
+    @testset "So với vét cạn trên CSDL ngẫu nhiên" begin
+        rng = MersenneTwister(2026)
+        for trial in 1:200
+            db = random_db(rng, rand(rng, 1:40), rand(rng, 1:12), 8)
+            minsup = rand(rng, (0.05, 0.1, 0.2, 0.3, 0.5, 0.8, 1.0))
+            ref = brute_force(db, minsup)
+            @test to_dict(negfin_basic(db, minsup)) == ref
+        end
+    end
+
+    @testset "Trường hợp biên" begin
+        @test isempty(negfin_basic(Vector{Int}[], 0.5))
+        @test isempty(negfin_basic([[1, 2], [3, 4]], 1.0))                # không item nào đủ support
+        @test to_dict(negfin_basic([[1, 2, 3]], 1.0)) ==                   # 1 giao dịch → mọi tập con
+              Dict([1] => 1, [2] => 1, [3] => 1, [1, 2] => 1, [1, 3] => 1, [2, 3] => 1, [1, 2, 3] => 1)
+        @test to_dict(negfin_basic([[1, 1, 2], [2, 2]], 0.5)) ==           # item lặp trong giao dịch
+              Dict([1] => 1, [2] => 2, [1, 2] => 1)
+        # Mọi giao dịch giống nhau → toàn bộ item là equivalent (nhánh promotion)
+        db = fill(collect(1:10), 5)
+        @test length(negfin_basic(db, 0.5)) == 2^10 - 1
+        # Nhiều item hơn 64 → bitmap nhiều word
+        rng = MersenneTwister(7)
+        db = [rand(rng, 1:150, 40) for _ in 1:60]
+        res = negfin_basic(db, 0.15)
+        @test !isempty(res)
+        @test all(count(tx -> issubset(P, tx), db) == sup for (P, sup) in res)   # support đếm lại trực tiếp
+        @test_throws ArgumentError negfin_basic(PAPER_DB, 0.0)
+        @test_throws ArgumentError negfin_basic(PAPER_DB, 1.5)
+    end
+
+    @testset "I/O định dạng SPMF" begin
+        mktempdir() do dir
+            input = joinpath(dir, "in.txt")
+            write(input, "# chú thích\n5 2 7 4\n3 5 2 1\n\n3 2 1 9\n@meta\n1 4 8\n1 4 3 2 6\n")
+            @test read_spmf(input) == PAPER_DB
+
+            out = joinpath(dir, "out.txt")
+            res = negfin_basic(read_spmf(input), 0.4)
+            write_spmf(out, res)
+            @test read_spmf_output(out) == to_dict(res)
+            @test occursin(r"^1 2 3 #SUP: 3$"m, read(out, String))
+        end
+        @test parse_minsup("40%") ≈ 0.4
+        @test parse_minsup("0.4") ≈ 0.4
+        @test_throws ArgumentError parse_minsup("0")
+        @test min_support_count(5, 0.4) == 2
+        @test min_support_count(10, 0.25) == 3      # làm tròn lên như SPMF
+    end
+
+    @testset "Tham số dòng lệnh (main.jl)" begin
+        mktempdir() do dir
+            input = joinpath(dir, "in.txt")
+            write(input, join([join(t, ' ') for t in PAPER_DB], '\n'))
+            julia = Base.julia_cmd()
+            main = joinpath(ROOT, "main.jl")
+            for (k, minsup) in enumerate(("40%", "0.4"))
+                out = joinpath(dir, "out$k.txt")
+                @test success(pipeline(`$julia $main $input $out $minsup`; stdout = devnull))
+                @test length(read_spmf_output(out)) == 12
+            end
+            @test !success(pipeline(`$julia $main $input`; stderr = devnull))      # thiếu tham số
+        end
+    end
+
+    @testset "So khớp với SPMF" begin
+        rows = String[]
+        for (name, minsup) in CONFIGS
+            ref_path = reference_path(name, minsup)
+            if !isfile(ref_path)
+                @test_skip "chưa có $ref_path (chạy tests/make_spmf_reference.jl)"
+                continue
+            end
+            ref = read_spmf_output(ref_path)
+            ours = to_dict(negfin_basic(read_spmf(dataset_path(name)), minsup))
+            matched = count(((k, v),) -> get(ref, k, -1) == v, ours)
+            precision = isempty(ours) ? 1.0 : matched / length(ours)
+            recall = isempty(ref) ? 1.0 : matched / length(ref)
+            @test ours == ref
+            push!(rows, @sprintf("| %s | %g | %d | %d | %d | %.2f%% | %.2f%% |", name, minsup,
+                                 length(ref), length(ours), matched, 100precision, 100recall))
+        end
+        if !isempty(rows)
+            mkpath(joinpath(ROOT, "results"))
+            report = """
+            # So khớp negFIN (Julia) với SPMF
+
+            Khớp = itemset có trong cả hai với cùng support.
+            Precision = khớp / số itemset của ta; Recall = khớp / số itemset của SPMF.
+
+            | CSDL | minsup | SPMF | negFIN (Julia) | Khớp | Precision | Recall |
+            |---|---|---|---|---|---|---|
+            $(join(rows, '\n'))
+            """
+            write(joinpath(ROOT, "results", "spmf_comparison.md"), report)
+            println(report)
+        end
+    end
+end
