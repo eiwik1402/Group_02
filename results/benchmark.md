@@ -1,14 +1,17 @@
-# Benchmark negFIN: bản cơ bản và bản tối ưu
+# Benchmark negFIN cơ bản và tối ưu
 
-Julia 1.13.3, alderlake, 12 luồng. Thời gian là min của 3 lần chạy.
-Bộ nhớ là tổng dung lượng cấp phát (MB) trong một lần chạy.
+Julia 1.11.4, apple-m1, 1 luồng Julia. Mỗi phiên bản chạy trong một tiến trình riêng.
+Thời gian là trung vị của 5 lần chạy sau khi làm nóng, bỏ thời gian đọc và ghi file.
+Các cột cấp phát là tổng dung lượng cấp phát trong lần chạy có thời gian trung vị, tính bằng MiB.
+Phiên bản chỉ tỉa dùng vòng duyệt NegNodeset tối ưu. Phiên bản tối ưu còn tái sử dụng vùng nhớ khi dựng BMC-tree.
+Chạy lại bằng `julia --project=. tests/test_benchmark.jl --compare`. Số liệu theo cấu hình nằm ở `results/stats/optimization.csv`.
 
-| CSDL | minsup | #itemset | Cơ bản (s) | Tối ưu (s) | Nhanh hơn | Cơ bản (MB) | Tối ưu (MB) | Giảm bộ nhớ |
-|---|---|---|---|---|---|---|---|---|
-| chess | 0.7 | 48731 | 0.019 | 0.015 | 1.3x | 46.8 | 12.9 | 3.6x |
-| mushrooms | 0.2 | 53337 | 0.038 | 0.020 | 1.9x | 55.6 | 12.9 | 4.3x |
-| connect | 0.9 | 27127 | 0.267 | 0.202 | 1.3x | 456.3 | 26.3 | 17.3x |
-| pumsb | 0.85 | 20527 | 0.251 | 0.172 | 1.5x | 353.4 | 26.6 | 13.3x |
-| retail | 0.005 | 580 | 0.553 | 0.096 | 5.8x | 533.2 | 49.3 | 10.8x |
-| T10I4D100K | 0.005 | 1073 | 4.765 | 0.766 | 6.2x | 6426.6 | 904.9 | 7.1x |
-| accidents | 0.6 | 2074 | 1.118 | 0.852 | 1.3x | 1200.5 | 116.0 | 10.4x |
+| CSDL | minsup | Itemset | Cơ bản (ms) | Chỉ tỉa (ms) | Tối ưu (ms) | Tăng tốc | Cơ bản (MiB) | Chỉ tỉa (MiB) | Tối ưu (MiB) | Giảm cấp phát |
+|---|---|---|---|---|---|---|---|---|---|---|
+| chess | 0.7 | 48731 | 19.24 | 24.31 | 14.65 | 1.31x | 45.71 | 41.93 | 37.29 | 18.4% |
+| mushrooms | 0.2 | 53337 | 29.60 | 25.50 | 28.35 | 1.04x | 54.11 | 49.21 | 37.01 | 31.6% |
+| connect | 0.9 | 27127 | 157.91 | 152.59 | 117.66 | 1.34x | 455.51 | 455.08 | 357.15 | 21.6% |
+| pumsb | 0.85 | 20527 | 166.62 | 165.49 | 151.25 | 1.10x | 353.31 | 343.81 | 272.71 | 22.8% |
+| retail | 0.005 | 580 | 352.92 | 151.99 | 122.87 | 2.87x | 521.24 | 171.76 | 132.18 | 74.6% |
+| T10I4D100K | 0.005 | 1073 | 2679.18 | 1149.45 | 976.52 | 2.74x | 6093.54 | 590.22 | 501.29 | 91.8% |
+| accidents | 0.6 | 2074 | 905.34 | 756.71 | 622.96 | 1.45x | 1014.34 | 1003.23 | 511.39 | 49.6% |

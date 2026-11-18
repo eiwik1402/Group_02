@@ -34,6 +34,7 @@ random_db(rng, ntrans, nitems, maxlen) =
 
 # Ví dụ Table 1 trong bài báo: a=1, b=2, c=3, d=4, e=5, f=6, g=7, h=8, i=9
 const PAPER_DB = [[5, 2, 7, 4], [3, 5, 2, 1], [3, 2, 1, 9], [1, 4, 8], [1, 4, 3, 2, 6]]
+const MINERS = (("Cơ bản", negfin_basic), ("Tối ưu", negfin_optimized))
 
 @testset "negFIN" begin
 
@@ -41,7 +42,9 @@ const PAPER_DB = [[5, 2, 7, 4], [3, 5, 2, 1], [3, 2, 1, 9], [1, 4, 8], [1, 4, 3,
         expected = Dict([1] => 4, [2] => 4, [3] => 3, [4] => 3, [5] => 2,
                         [1, 2] => 3, [1, 3] => 3, [1, 4] => 2, [2, 3] => 3,
                         [2, 4] => 2, [2, 5] => 2, [1, 2, 3] => 3)
-        @test to_dict(negfin_basic(PAPER_DB, 0.4)) == expected
+        for (_, mine) in MINERS
+            @test to_dict(mine(PAPER_DB, 0.4)) == expected
+        end
         @test read_spmf(joinpath(ROOT, "data", "toy", "paper_example.txt")) == PAPER_DB
     end
 
@@ -57,28 +60,38 @@ const PAPER_DB = [[5, 2, 7, 4], [3, 5, 2, 1], [3, 2, 1, 9], [1, 4, 8], [1, 4, 3,
             db = random_db(rng, rand(rng, 1:40), rand(rng, 1:12), 8)
             minsup = rand(rng, (0.05, 0.1, 0.2, 0.3, 0.5, 0.8, 1.0))
             ref = brute_force(db, minsup)
-            @test to_dict(negfin_basic(db, minsup)) == ref
+            basic = negfin_basic(db, minsup)
+            @test to_dict(basic) == ref
+            @test negfin_optimized(db, minsup) == basic
         end
     end
 
-    @testset "Trường hợp biên" begin
-        @test isempty(negfin_basic(Vector{Int}[], 0.5))
-        @test isempty(negfin_basic([[1, 2], [3, 4]], 1.0))                # không item nào đủ support
-        @test to_dict(negfin_basic([[1, 2, 3]], 1.0)) ==                   # 1 giao dịch → mọi tập con
+    @testset "Trường hợp biên ($label)" for (label, mine) in MINERS
+        @test isempty(mine(Vector{Int}[], 0.5))
+        @test isempty(mine([[1, 2], [3, 4]], 1.0))                # không item nào đủ support
+        @test to_dict(mine([[1, 2, 3]], 1.0)) ==                   # 1 giao dịch → mọi tập con
               Dict([1] => 1, [2] => 1, [3] => 1, [1, 2] => 1, [1, 3] => 1, [2, 3] => 1, [1, 2, 3] => 1)
-        @test to_dict(negfin_basic([[1, 1, 2], [2, 2]], 0.5)) ==           # item lặp trong giao dịch
+        @test to_dict(mine([[1, 1, 2], [2, 2]], 0.5)) ==           # item lặp trong giao dịch
               Dict([1] => 1, [2] => 2, [1, 2] => 1)
         # Mọi giao dịch giống nhau → toàn bộ item là equivalent (nhánh promotion)
         db = fill(collect(1:10), 5)
-        @test length(negfin_basic(db, 0.5)) == 2^10 - 1
+        @test length(mine(db, 0.5)) == 2^10 - 1
         # Nhiều item hơn 64 → bitmap nhiều word
         rng = MersenneTwister(7)
         db = [rand(rng, 1:150, 40) for _ in 1:60]
-        res = negfin_basic(db, 0.15)
+        res = mine(db, 0.15)
         @test !isempty(res)
         @test all(count(tx -> issubset(P, tx), db) == sup for (P, sup) in res)   # support đếm lại trực tiếp
-        @test_throws ArgumentError negfin_basic(PAPER_DB, 0.0)
-        @test_throws ArgumentError negfin_basic(PAPER_DB, 1.5)
+        @test_throws ArgumentError mine(PAPER_DB, 0.0)
+        @test_throws ArgumentError mine(PAPER_DB, 1.5)
+    end
+
+    @testset "Tỉa nhánh quanh ngưỡng support" begin
+        db = [[1, 2, 3, 4], [1, 2, 3], [1, 2, 4], [1, 3, 4], [2, 3, 4]]
+        result = negfin_optimized(db, 0.6)
+        # Các cặp có support đúng ngưỡng (3), các bộ ba dưới ngưỡng (2).
+        @test to_dict(result) == brute_force(db, 0.6)
+        @test length(result) == 10
     end
 
     @testset "I/O định dạng SPMF" begin
@@ -111,6 +124,9 @@ const PAPER_DB = [[5, 2, 7, 4], [3, 5, 2, 1], [3, 2, 1, 9], [1, 4, 8], [1, 4, 3,
                 @test success(pipeline(`$julia $main $input $out $minsup`; stdout = devnull))
                 @test length(read_spmf_output(out)) == 12
             end
+            optimized = joinpath(dir, "optimized.txt")
+            @test success(pipeline(`$julia $main --optimized $input $optimized 40%`; stdout = devnull))
+            @test read(optimized) == read(joinpath(dir, "out1.txt"))
             @test !success(pipeline(`$julia $main $input`; stderr = devnull))      # thiếu tham số
         end
     end
@@ -124,13 +140,18 @@ const PAPER_DB = [[5, 2, 7, 4], [3, 5, 2, 1], [3, 2, 1, 9], [1, 4, 8], [1, 4, 3,
                 continue
             end
             ref = read_spmf_output(ref_path)
-            ours = to_dict(negfin_basic(read_spmf(dataset_path(name)), minsup))
-            matched = count(((k, v),) -> get(ref, k, -1) == v, ours)
-            precision = isempty(ours) ? 1.0 : matched / length(ours)
-            recall = isempty(ref) ? 1.0 : matched / length(ref)
-            @test ours == ref
-            push!(rows, @sprintf("| %s | %g | %d | %d | %d | %.2f%% | %.2f%% |", name, minsup,
-                                 length(ref), length(ours), matched, 100precision, 100recall))
+            db = read_spmf(dataset_path(name))
+            @testset "$name @ $minsup ($label)" for (label, mine) in MINERS
+                result = mine(db, minsup)
+                ours = to_dict(result)
+                matched = count(((k, v),) -> get(ref, k, -1) == v, ours)
+                precision = isempty(result) ? 1.0 : matched / length(result)
+                recall = isempty(ref) ? 1.0 : matched / length(ref)
+                @test length(result) == length(ref)
+                @test ours == ref
+                push!(rows, @sprintf("| %s | %g | %s | %d | %d | %d | %.2f%% | %.2f%% |", name, minsup,
+                                     label, length(ref), length(result), matched, 100precision, 100recall))
+            end
         end
         if !isempty(rows)
             mkpath(joinpath(ROOT, "results"))
@@ -140,8 +161,8 @@ const PAPER_DB = [[5, 2, 7, 4], [3, 5, 2, 1], [3, 2, 1, 9], [1, 4, 8], [1, 4, 3,
             Khớp = itemset có trong cả hai với cùng support.
             Precision = khớp / số itemset của ta; Recall = khớp / số itemset của SPMF.
 
-            | CSDL | minsup | SPMF | negFIN (Julia) | Khớp | Precision | Recall |
-            |---|---|---|---|---|---|---|
+            | CSDL | minsup | Phiên bản | SPMF | negFIN (Julia) | Khớp | Precision | Recall |
+            |---|---|---|---|---|---|---|---|
             $(join(rows, '\n'))
             """
             write(joinpath(ROOT, "results", "spmf_comparison.md"), report)

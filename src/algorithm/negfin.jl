@@ -1,6 +1,5 @@
 # ============================================================================
-# Bản CƠ BẢN: bám sát pseudo-code của bài báo (Algorithm 1, 3, 4).
-# Dùng làm mốc để đo mức cải thiện của bản tối ưu (negfin_optimized.jl).
+# Luồng chung của negFIN và các bước của bản cơ bản (Algorithm 1, 3, 4).
 #
 # Quy ước:
 # - L1: item phổ biến sắp theo support KHÔNG GIẢM → index 1 = item ít phổ biến nhất.
@@ -16,7 +15,7 @@
 Trả về (root, L1, supports) với `L1[k]` là item gốc có index k
 và `supports[k]` là support của nó.
 """
-function construct_bmc_tree(db::AbstractVector{<:AbstractVector{T}}, minsup_count::Real) where {T}
+function construct_bmc_tree(db::AbstractVector{<:AbstractVector{T}}, minsup_count::Int, index_buffer) where {T}
     # Dòng 1: quét DB để đếm support từng item (mỗi item chỉ đếm 1 lần / giao dịch)
     counts = Dict{T,Int}()
     for tx in db, item in unique(tx)
@@ -36,7 +35,7 @@ function construct_bmc_tree(db::AbstractVector{<:AbstractVector{T}}, minsup_coun
 
     for tx in db
         # Dòng 8–9: bỏ item không phổ biến, sắp theo thứ tự ngược L1 (phổ biến nhất trước)
-        idxs = sort!(unique(index_of[i] for i in tx if haskey(index_of, i)); rev = true)
+        idxs = transaction_indices(tx, index_of, index_buffer)
 
         # Dòng 10–22: chèn giao dịch vào cây
         current = root
@@ -56,6 +55,9 @@ function construct_bmc_tree(db::AbstractVector{<:AbstractVector{T}}, minsup_coun
 
     return root, L1, supports
 end
+
+transaction_indices(tx, index_of, ::Nothing) =
+    sort!(unique(index_of[i] for i in tx if haskey(index_of, i)); rev = true)
 
 """Duyệt BMC-tree, gom N-info của mỗi node vào Nodeset của item nó giữ (Algorithm 3, dòng 4–6)."""
 function build_nodesets(root::BMCNode, nf::Int)
@@ -82,8 +84,13 @@ function all_subsets(items::Vector{Int})
     return subsets
 end
 
+function candidate_loss(nodes, bit, present, max_loss, ::Nothing)
+    neg = NInfo[ni for ni in nodes if ni.bitmap[bit] == present]
+    return neg, sum((ni.count for ni in neg); init = 0)
+end
+
 """
-    construct_frequent_itemset_tree!(result, N, siblings, level, nodesets, minsup_count, fis_parent)
+    construct_frequent_itemset_tree!(result, N, siblings, level, nodesets, minsup_count, fis_parent, candidate_buffer)
 
 Mở rộng node `N` bằng các item của các node anh em bên phải (`siblings`, đều ≻ N.item).
 - level == 1: NegNodeset(iP) lấy từ Nodeset(P) (Definition 10) — bước 2.
@@ -91,29 +98,32 @@ Mở rộng node `N` bằng các item của các node anh em bên phải (`sibli
 Mọi itemset phổ biến sinh ra được đẩy vào `result` dưới dạng (itemset, support).
 """
 function construct_frequent_itemset_tree!(result, N::FITNode, siblings::AbstractVector{FITNode},
-                                          level::Int, nodesets, minsup_count::Real,
-                                          fis_parent::Vector{Vector{Int}})
+                                          level::Int, nodesets, minsup_count::Int,
+                                          fis_parent::Vector{Vector{Int}}, candidate_buffer)
     children = FITNode[]
     equivalent_items = Int[]
+    max_loss = N.support - minsup_count
 
     for S in siblings
         i = S.item
-        if level == 1
+        nodes, bit, present = if level == 1
             # Giữ N-info có bit của item i bằng 0 (i không có trong node-path)
-            neg = NInfo[ni for ni in nodesets[N.item] if !ni.bitmap[i]]
+            nodesets[N.item], i, false
         else
             # Q = iX là node anh em S; giữ N-info có bit của item j = N.item bằng 1
-            neg = NInfo[ni for ni in S.negnodeset if ni.bitmap[N.item]]
+            S.negnodeset, N.item, true
         end
 
         # Property 6 & 8: support(R) = support(P) − Σ count trong NegNodeset(R)
-        support = N.support - sum((ni.count for ni in neg); init = 0)
+        neg, loss = candidate_loss(nodes, bit, present, max_loss, candidate_buffer)
 
-        if support == N.support
+        if loss == 0
             # Property 9 (superset equivalence): i là item được "promote"
             push!(equivalent_items, i)
-        elseif support >= minsup_count
-            push!(children, FITNode(i, [i; N.itemset], support, neg))
+        elseif loss <= max_loss
+            # Node con cần giữ NegNodeset qua các lần tái sử dụng buffer.
+            child_neg = candidate_buffer === nothing ? neg : copy(neg)
+            push!(children, FITNode(i, [i; N.itemset], N.support - loss, child_neg))
         end
     end
 
@@ -127,7 +137,7 @@ function construct_frequent_itemset_tree!(result, N::FITNode, siblings::Abstract
     # Dòng 47–50: đệ quy cho các node con; anh em bên phải của con thứ k là con k+1:end
     for (k, child) in enumerate(children)
         construct_frequent_itemset_tree!(result, child, @view(children[k+1:end]),
-                                         level + 1, nodesets, minsup_count, fis_n)
+                                         level + 1, nodesets, minsup_count, fis_n, candidate_buffer)
     end
     return result
 end
@@ -145,12 +155,15 @@ Khai thác mọi itemset phổ biến trong cơ sở dữ liệu giao dịch `db
   support(P) ≥ ⌈|DB| × min_support⌉ (giống SPMF).
 Trả về danh sách (itemset, support tuyệt đối).
 """
-function negfin_basic(db::AbstractVector{<:AbstractVector{T}}, min_support::Real) where {T}
+negfin_basic(db, min_support::Real) = mine_negfin(db, min_support, nothing, nothing)
+
+function mine_negfin(db::AbstractVector{<:AbstractVector{T}}, min_support::Real,
+                     index_buffer, candidate_buffer) where {T}
     0 < min_support <= 1 || throw(ArgumentError("min_support phải nằm trong (0, 1]"))
     minsup_count = min_support_count(length(db), min_support)
 
     # Bước 1: BMC-tree, L1 và Nodeset của các 1-itemset
-    root, L1, supports = construct_bmc_tree(db, minsup_count)
+    root, L1, supports = construct_bmc_tree(db, minsup_count, index_buffer)
     nf = length(L1)
     nodesets = build_nodesets(root, nf)
     root = nothing   # BMC-tree không còn cần sau khi có Nodeset
@@ -162,7 +175,7 @@ function negfin_basic(db::AbstractVector{<:AbstractVector{T}}, min_support::Real
     result = Tuple{Vector{Int},Int}[]
     for (k, node) in enumerate(level1)
         construct_frequent_itemset_tree!(result, node, @view(level1[k+1:end]),
-                                         1, nodesets, minsup_count, Vector{Int}[])
+                                         1, nodesets, minsup_count, Vector{Int}[], candidate_buffer)
     end
 
     # Đổi index về item gốc
