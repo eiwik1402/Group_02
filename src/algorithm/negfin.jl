@@ -147,19 +147,19 @@ end
 # ============================================================================
 
 """
-    negfin_basic(db, min_support) -> Vector{Tuple{Vector{T},Int}}
+    negfin_basic(db, min_support::Float64) -> Vector{Tuple{Vector{T},Int}}
 
 Khai thác mọi itemset phổ biến trong cơ sở dữ liệu giao dịch `db`.
 - `db`: vector các giao dịch, mỗi giao dịch là vector item.
-- `min_support`: ngưỡng tương đối trong (0, 1]; itemset P phổ biến nếu
-  support(P) ≥ ⌈|DB| × min_support⌉ (giống SPMF).
+- `min_support`: ngưỡng Float64 trong (0, 1]. Itemset phổ biến khi tỷ lệ
+  giao dịch chứa nó đạt hoặc vượt ngưỡng.
 Trả về danh sách (itemset, support tuyệt đối).
 """
-negfin_basic(db, min_support::Real) = mine_negfin(db, min_support, nothing, nothing)
+negfin_basic(db, min_support::Float64) = mine_negfin(db, min_support, nothing, nothing)
+negfin_basic(db, min_support) = throw(invalid_minsup_type(min_support))
 
-function mine_negfin(db::AbstractVector{<:AbstractVector{T}}, min_support::Real,
+function mine_negfin(db::AbstractVector{<:AbstractVector{T}}, min_support::Float64,
                      index_buffer, candidate_buffer) where {T}
-    0 < min_support <= 1 || throw(ArgumentError("min_support phải nằm trong (0, 1]"))
     minsup_count = min_support_count(length(db), min_support)
 
     # Bước 1: BMC-tree, L1 và Nodeset của các 1-itemset

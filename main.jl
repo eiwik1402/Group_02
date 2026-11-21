@@ -21,7 +21,14 @@ function main(args)
         return 1
     end
     input, output, minsup_str = positional
-    minsup = parse_minsup(minsup_str)
+    minsup = try
+        parse_minsup(minsup_str)
+    catch err
+        err isa ArgumentError || rethrow()
+        showerror(stderr, err)
+        println(stderr)
+        return 1
+    end
     mine = optimized ? negfin_optimized : negfin_basic
 
     db = read_spmf(input)

@@ -22,4 +22,5 @@ function candidate_loss(nodes, bit, present, max_loss, buffer::Vector{NInfo})
     return buffer, loss
 end
 
-negfin_optimized(db, min_support::Real) = mine_negfin(db, min_support, Int[], NInfo[])
+negfin_optimized(db, min_support::Float64) = mine_negfin(db, min_support, Int[], NInfo[])
+negfin_optimized(db, min_support) = throw(invalid_minsup_type(min_support))

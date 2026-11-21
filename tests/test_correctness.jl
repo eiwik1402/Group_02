@@ -81,8 +81,6 @@ const MINERS = (("Cơ bản", negfin_basic), ("Tối ưu", negfin_optimized))
         res = mine(db, 0.15)
         @test !isempty(res)
         @test all(count(tx -> issubset(P, tx), db) == sup for (P, sup) in res)   # support đếm lại trực tiếp
-        @test_throws ArgumentError mine(PAPER_DB, 0.0)
-        @test_throws ArgumentError mine(PAPER_DB, 1.5)
     end
 
     @testset "Tỉa nhánh quanh ngưỡng support" begin
@@ -99,7 +97,6 @@ const MINERS = (("Cơ bản", negfin_basic), ("Tối ưu", negfin_optimized))
         higher_threshold = nextfloat(0.07)
         @test min_support_count(100, 0.07) == 7
         @test min_support_count(100, higher_threshold) == 8
-        @test min_support_count(100, 7//100) == 7
         @test min_support_count(10_000, parse_minsup("0.07%")) == 7
         @test parse_minsup("7e-2%") == 0.0007
         @test brute_force(db, 0.07) == expected
@@ -120,6 +117,19 @@ const MINERS = (("Cơ bản", negfin_basic), ("Tối ưu", negfin_optimized))
         end
     end
 
+    @testset "minsup không hợp lệ" begin
+        for minsup in (0.0, -0.1, 1.5, NaN, Inf, -Inf, 0.07f0, Float16(0.07), 7//100, 1, "7%")
+            @test_throws ArgumentError min_support_count(5, minsup)
+            for (_, mine) in MINERS
+                @test_throws ArgumentError mine(PAPER_DB, minsup)
+            end
+        end
+        @test_throws ArgumentError min_support_count(-1, 0.5)
+        for value in ("", "%", "7%%", "abc", "0", "-7%", "101%", "NaN", "Inf", "1e-9999")
+            @test_throws ArgumentError parse_minsup(value)
+        end
+    end
+
     @testset "I/O định dạng SPMF" begin
         mktempdir() do dir
             input = joinpath(dir, "in.txt")
@@ -134,7 +144,6 @@ const MINERS = (("Cơ bản", negfin_basic), ("Tối ưu", negfin_optimized))
         end
         @test parse_minsup("40%") ≈ 0.4
         @test parse_minsup("0.4") ≈ 0.4
-        @test_throws ArgumentError parse_minsup("0")
         @test min_support_count(5, 0.4) == 2
         @test min_support_count(10, 0.25) == 3      # làm tròn lên như SPMF
     end
@@ -154,6 +163,14 @@ const MINERS = (("Cơ bản", negfin_basic), ("Tối ưu", negfin_optimized))
             @test success(pipeline(`$julia $main --optimized $input $optimized 40%`; stdout = devnull))
             @test read(optimized) == read(joinpath(dir, "out1.txt"))
             @test !success(pipeline(`$julia $main $input`; stderr = devnull))      # thiếu tham số
+
+            invalid = joinpath(dir, "invalid.txt")
+            error_log = joinpath(dir, "error.txt")
+            command = ignorestatus(`$julia $main $input $invalid 101%`)
+            process = run(pipeline(command; stdout = devnull, stderr = error_log))
+            @test process.exitcode == 1
+            @test occursin("minsup phải là tỷ lệ", read(error_log, String))
+            @test !isfile(invalid)
         end
     end
 
