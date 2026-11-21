@@ -22,14 +22,42 @@ function read_spmf(path::AbstractString)
 end
 
 """
-Ngưỡng support tuyệt đối, tính giống SPMF: ⌈minsup × |DB|⌉.
+Ngưỡng support tuyệt đối cho minsup trong (0, 1].
 Itemset P phổ biến ⇔ support(P) ≥ giá trị này.
 """
 min_support_count(ntrans::Integer, minsup::Real) = max(1, ceil(Int, minsup * ntrans))
 
+function min_support_count(ntrans::Integer, minsup::Float64)
+    low, high = 1, max(1, ntrans)
+    minsup == 1 && return high
+    while low < high
+        mid = low + (high - low) ÷ 2
+        # So sánh hai tỷ lệ Float64 để giữ itemset đúng ngưỡng, ví dụ 7/100 ≥ 0.07.
+        if Float64(mid // ntrans) >= minsup
+            high = mid
+        else
+            low = mid + 1
+        end
+    end
+    return low
+end
+
 """Nhận minsup dạng "0.4" hoặc "40%"."""
 function parse_minsup(s::AbstractString)
-    v = endswith(s, "%") ? parse(Float64, chop(s)) / 100 : parse(Float64, s)
+    value = strip(s)
+    if endswith(value, "%")
+        percentage = strip(chop(value))
+        decimal = match(r"^([+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+))(?:[eE]([+-]?[0-9]+))?$", percentage)
+        v = if decimal === nothing
+            parse(Float64, percentage) / 100
+        else
+            # Dịch số mũ trước khi đổi sang Float64 để chỉ làm tròn một lần.
+            exponent = decimal[2] === nothing ? 0 : parse(BigInt, decimal[2])
+            parse(Float64, string(decimal[1], 'e', exponent - 2))
+        end
+    else
+        v = parse(Float64, value)
+    end
     0 < v <= 1 || throw(ArgumentError("minsup phải nằm trong (0, 1], nhận được: $s"))
     return v
 end

@@ -22,10 +22,4 @@ function candidate_loss(nodes, bit, present, max_loss, buffer::Vector{NInfo})
     return buffer, loss
 end
 
-"""
-    negfin_optimized(db, min_support)
-
-Trả về các `(itemset, support)` như `negfin_basic`. Tái sử dụng vùng nhớ xử lý
-giao dịch và dừng quét NegNodeset khi support của ứng viên chắc chắn dưới ngưỡng.
-"""
 negfin_optimized(db, min_support::Real) = mine_negfin(db, min_support, Int[], NInfo[])

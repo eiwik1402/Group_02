@@ -16,15 +16,14 @@ using .NegFIN
 include(joinpath(@__DIR__, "configs.jl"))
 
 """Tham chiếu vét cạn: duyệt mọi tập con của tập item (chỉ dùng cho CSDL nhỏ)."""
-function brute_force(db, minsup)
-    th = min_support_count(length(db), minsup)
+function brute_force(db, minsup::Float64)
     items = sort!(unique(reduce(vcat, db; init = Int[])))
     sets = [Set(tx) for tx in db]
     out = Dict{Vector{Int},Int}()
     for mask in 1:(2^length(items) - 1)
         P = [items[b] for b in 1:length(items) if (mask >> (b - 1)) & 1 == 1]
         sup = count(s -> all(in(s), P), sets)
-        sup >= th && (out[P] = sup)
+        sup / length(db) >= minsup && (out[P] = sup)
     end
     return out
 end
@@ -92,6 +91,33 @@ const MINERS = (("Cơ bản", negfin_basic), ("Tối ưu", negfin_optimized))
         # Các cặp có support đúng ngưỡng (3), các bộ ba dưới ngưỡng (2).
         @test to_dict(result) == brute_force(db, 0.6)
         @test length(result) == 10
+    end
+
+    @testset "Itemset nằm đúng ngưỡng minsup" begin
+        db = vcat(fill([1], 7), fill([2], 6), fill([3], 87))
+        expected = Dict([1] => 7, [3] => 87)
+        higher_threshold = nextfloat(0.07)
+        @test min_support_count(100, 0.07) == 7
+        @test min_support_count(100, higher_threshold) == 8
+        @test min_support_count(100, 7//100) == 7
+        @test min_support_count(10_000, parse_minsup("0.07%")) == 7
+        @test parse_minsup("7e-2%") == 0.0007
+        @test brute_force(db, 0.07) == expected
+
+        for (_, mine) in MINERS
+            @test to_dict(mine(db, 0.07)) == expected
+            @test to_dict(mine(db, higher_threshold)) == Dict([3] => 87)
+        end
+
+        mktempdir() do dir
+            input = joinpath(dir, "in.txt")
+            output = joinpath(dir, "out.txt")
+            write(input, join(only.(db), '\n'))
+            julia = Base.julia_cmd()
+            main = joinpath(ROOT, "main.jl")
+            run(pipeline(`$julia $main $input $output 7%`; stdout = devnull))
+            @test read_spmf_output(output) == expected
+        end
     end
 
     @testset "I/O định dạng SPMF" begin
