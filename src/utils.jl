@@ -21,16 +21,52 @@ function read_spmf(path::AbstractString)
     return db
 end
 
+invalid_minsup_type(minsup) =
+    ArgumentError("minsup phải có kiểu Float64, nhận được $(typeof(minsup))")
+
 """
-Ngưỡng support tuyệt đối, tính giống SPMF: ⌈minsup × |DB|⌉.
+Ngưỡng support tuyệt đối cho minsup kiểu Float64 trong (0, 1].
 Itemset P phổ biến ⇔ support(P) ≥ giá trị này.
 """
-min_support_count(ntrans::Integer, minsup::Real) = max(1, ceil(Int, minsup * ntrans))
+function min_support_count(ntrans::Integer, minsup::Float64)
+    0.0 < minsup <= 1.0 || throw(ArgumentError("minsup phải nằm trong (0, 1], nhận được: $minsup"))
+    ntrans >= 0 || throw(ArgumentError("số giao dịch phải không âm, nhận được: $ntrans"))
+    low, high = 1, max(1, ntrans)
+    minsup == 1.0 && return high
+    while low < high
+        mid = low + (high - low) ÷ 2
+        # So sánh hai tỷ lệ Float64 để giữ itemset đúng ngưỡng, ví dụ 7/100 ≥ 0.07.
+        if Float64(mid // ntrans) >= minsup
+            high = mid
+        else
+            low = mid + 1
+        end
+    end
+    return low
+end
 
-"""Nhận minsup dạng "0.4" hoặc "40%"."""
+min_support_count(ntrans::Integer, minsup) = throw(invalid_minsup_type(minsup))
+
+"""Đọc minsup dạng "0.4" hoặc "40%" thành Float64."""
 function parse_minsup(s::AbstractString)
-    v = endswith(s, "%") ? parse(Float64, chop(s)) / 100 : parse(Float64, s)
-    0 < v <= 1 || throw(ArgumentError("minsup phải nằm trong (0, 1], nhận được: $s"))
+    value = strip(s)
+    if endswith(value, "%")
+        percentage = strip(chop(value))
+        decimal = match(r"^([+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+))(?:[eE]([+-]?[0-9]+))?$", percentage)
+        v = if decimal === nothing
+            number = tryparse(Float64, percentage)
+            number === nothing ? nothing : number / 100
+        else
+            # Dịch số mũ trước khi đổi sang Float64 để chỉ làm tròn một lần.
+            exponent = decimal[2] === nothing ? 0 : parse(BigInt, decimal[2])
+            tryparse(Float64, string(decimal[1], 'e', exponent - 2))
+        end
+    else
+        v = tryparse(Float64, value)
+    end
+    if v === nothing || !(0.0 < v <= 1.0)
+        throw(ArgumentError("minsup phải là tỷ lệ trong (0, 1] hoặc phần trăm trong (0%, 100%], nhận được: $(repr(s))"))
+    end
     return v
 end
 

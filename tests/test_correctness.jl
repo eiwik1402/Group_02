@@ -16,15 +16,14 @@ using .NegFIN
 include(joinpath(@__DIR__, "configs.jl"))
 
 """Tham chiếu vét cạn: duyệt mọi tập con của tập item (chỉ dùng cho CSDL nhỏ)."""
-function brute_force(db, minsup)
-    th = min_support_count(length(db), minsup)
+function brute_force(db, minsup::Float64)
     items = sort!(unique(reduce(vcat, db; init = Int[])))
     sets = [Set(tx) for tx in db]
     out = Dict{Vector{Int},Int}()
     for mask in 1:(2^length(items) - 1)
         P = [items[b] for b in 1:length(items) if (mask >> (b - 1)) & 1 == 1]
         sup = count(s -> all(in(s), P), sets)
-        sup >= th && (out[P] = sup)
+        sup / length(db) >= minsup && (out[P] = sup)
     end
     return out
 end
@@ -34,6 +33,7 @@ random_db(rng, ntrans, nitems, maxlen) =
 
 # Ví dụ Table 1 trong bài báo: a=1, b=2, c=3, d=4, e=5, f=6, g=7, h=8, i=9
 const PAPER_DB = [[5, 2, 7, 4], [3, 5, 2, 1], [3, 2, 1, 9], [1, 4, 8], [1, 4, 3, 2, 6]]
+const MINERS = (("Cơ bản", negfin_basic), ("Tối ưu", negfin_optimized))
 
 @testset "negFIN" begin
 
@@ -41,7 +41,9 @@ const PAPER_DB = [[5, 2, 7, 4], [3, 5, 2, 1], [3, 2, 1, 9], [1, 4, 8], [1, 4, 3,
         expected = Dict([1] => 4, [2] => 4, [3] => 3, [4] => 3, [5] => 2,
                         [1, 2] => 3, [1, 3] => 3, [1, 4] => 2, [2, 3] => 3,
                         [2, 4] => 2, [2, 5] => 2, [1, 2, 3] => 3)
-        @test to_dict(negfin_basic(PAPER_DB, 0.4)) == expected
+        for (_, mine) in MINERS
+            @test to_dict(mine(PAPER_DB, 0.4)) == expected
+        end
         @test read_spmf(joinpath(ROOT, "data", "toy", "paper_example.txt")) == PAPER_DB
     end
 
@@ -57,28 +59,75 @@ const PAPER_DB = [[5, 2, 7, 4], [3, 5, 2, 1], [3, 2, 1, 9], [1, 4, 8], [1, 4, 3,
             db = random_db(rng, rand(rng, 1:40), rand(rng, 1:12), 8)
             minsup = rand(rng, (0.05, 0.1, 0.2, 0.3, 0.5, 0.8, 1.0))
             ref = brute_force(db, minsup)
-            @test to_dict(negfin_basic(db, minsup)) == ref
+            basic = negfin_basic(db, minsup)
+            @test to_dict(basic) == ref
+            @test negfin_optimized(db, minsup) == basic
         end
     end
 
-    @testset "Trường hợp biên" begin
-        @test isempty(negfin_basic(Vector{Int}[], 0.5))
-        @test isempty(negfin_basic([[1, 2], [3, 4]], 1.0))                # không item nào đủ support
-        @test to_dict(negfin_basic([[1, 2, 3]], 1.0)) ==                   # 1 giao dịch → mọi tập con
+    @testset "Trường hợp biên ($label)" for (label, mine) in MINERS
+        @test isempty(mine(Vector{Int}[], 0.5))
+        @test isempty(mine([[1, 2], [3, 4]], 1.0))                # không item nào đủ support
+        @test to_dict(mine([[1, 2, 3]], 1.0)) ==                   # 1 giao dịch → mọi tập con
               Dict([1] => 1, [2] => 1, [3] => 1, [1, 2] => 1, [1, 3] => 1, [2, 3] => 1, [1, 2, 3] => 1)
-        @test to_dict(negfin_basic([[1, 1, 2], [2, 2]], 0.5)) ==           # item lặp trong giao dịch
+        @test to_dict(mine([[1, 1, 2], [2, 2]], 0.5)) ==           # item lặp trong giao dịch
               Dict([1] => 1, [2] => 2, [1, 2] => 1)
         # Mọi giao dịch giống nhau → toàn bộ item là equivalent (nhánh promotion)
         db = fill(collect(1:10), 5)
-        @test length(negfin_basic(db, 0.5)) == 2^10 - 1
+        @test length(mine(db, 0.5)) == 2^10 - 1
         # Nhiều item hơn 64 → bitmap nhiều word
         rng = MersenneTwister(7)
         db = [rand(rng, 1:150, 40) for _ in 1:60]
-        res = negfin_basic(db, 0.15)
+        res = mine(db, 0.15)
         @test !isempty(res)
         @test all(count(tx -> issubset(P, tx), db) == sup for (P, sup) in res)   # support đếm lại trực tiếp
-        @test_throws ArgumentError negfin_basic(PAPER_DB, 0.0)
-        @test_throws ArgumentError negfin_basic(PAPER_DB, 1.5)
+    end
+
+    @testset "Tỉa nhánh quanh ngưỡng support" begin
+        db = [[1, 2, 3, 4], [1, 2, 3], [1, 2, 4], [1, 3, 4], [2, 3, 4]]
+        result = negfin_optimized(db, 0.6)
+        # Các cặp có support đúng ngưỡng (3), các bộ ba dưới ngưỡng (2).
+        @test to_dict(result) == brute_force(db, 0.6)
+        @test length(result) == 10
+    end
+
+    @testset "Itemset nằm đúng ngưỡng minsup" begin
+        db = vcat(fill([1], 7), fill([2], 6), fill([3], 87))
+        expected = Dict([1] => 7, [3] => 87)
+        higher_threshold = nextfloat(0.07)
+        @test min_support_count(100, 0.07) == 7
+        @test min_support_count(100, higher_threshold) == 8
+        @test min_support_count(10_000, parse_minsup("0.07%")) == 7
+        @test parse_minsup("7e-2%") == 0.0007
+        @test brute_force(db, 0.07) == expected
+
+        for (_, mine) in MINERS
+            @test to_dict(mine(db, 0.07)) == expected
+            @test to_dict(mine(db, higher_threshold)) == Dict([3] => 87)
+        end
+
+        mktempdir() do dir
+            input = joinpath(dir, "in.txt")
+            output = joinpath(dir, "out.txt")
+            write(input, join(only.(db), '\n'))
+            julia = Base.julia_cmd()
+            main = joinpath(ROOT, "main.jl")
+            run(pipeline(`$julia $main $input $output 7%`; stdout = devnull))
+            @test read_spmf_output(output) == expected
+        end
+    end
+
+    @testset "minsup không hợp lệ" begin
+        for minsup in (0.0, -0.1, 1.5, NaN, Inf, -Inf, 0.07f0, Float16(0.07), 7//100, 1, "7%")
+            @test_throws ArgumentError min_support_count(5, minsup)
+            for (_, mine) in MINERS
+                @test_throws ArgumentError mine(PAPER_DB, minsup)
+            end
+        end
+        @test_throws ArgumentError min_support_count(-1, 0.5)
+        for value in ("", "%", "7%%", "abc", "0", "-7%", "101%", "NaN", "Inf", "1e-9999")
+            @test_throws ArgumentError parse_minsup(value)
+        end
     end
 
     @testset "I/O định dạng SPMF" begin
@@ -95,7 +144,6 @@ const PAPER_DB = [[5, 2, 7, 4], [3, 5, 2, 1], [3, 2, 1, 9], [1, 4, 8], [1, 4, 3,
         end
         @test parse_minsup("40%") ≈ 0.4
         @test parse_minsup("0.4") ≈ 0.4
-        @test_throws ArgumentError parse_minsup("0")
         @test min_support_count(5, 0.4) == 2
         @test min_support_count(10, 0.25) == 3      # làm tròn lên như SPMF
     end
@@ -111,7 +159,18 @@ const PAPER_DB = [[5, 2, 7, 4], [3, 5, 2, 1], [3, 2, 1, 9], [1, 4, 8], [1, 4, 3,
                 @test success(pipeline(`$julia $main $input $out $minsup`; stdout = devnull))
                 @test length(read_spmf_output(out)) == 12
             end
+            optimized = joinpath(dir, "optimized.txt")
+            @test success(pipeline(`$julia $main --optimized $input $optimized 40%`; stdout = devnull))
+            @test read(optimized) == read(joinpath(dir, "out1.txt"))
             @test !success(pipeline(`$julia $main $input`; stderr = devnull))      # thiếu tham số
+
+            invalid = joinpath(dir, "invalid.txt")
+            error_log = joinpath(dir, "error.txt")
+            command = ignorestatus(`$julia $main $input $invalid 101%`)
+            process = run(pipeline(command; stdout = devnull, stderr = error_log))
+            @test process.exitcode == 1
+            @test occursin("minsup phải là tỷ lệ", read(error_log, String))
+            @test !isfile(invalid)
         end
     end
 
@@ -124,13 +183,18 @@ const PAPER_DB = [[5, 2, 7, 4], [3, 5, 2, 1], [3, 2, 1, 9], [1, 4, 8], [1, 4, 3,
                 continue
             end
             ref = read_spmf_output(ref_path)
-            ours = to_dict(negfin_basic(read_spmf(dataset_path(name)), minsup))
-            matched = count(((k, v),) -> get(ref, k, -1) == v, ours)
-            precision = isempty(ours) ? 1.0 : matched / length(ours)
-            recall = isempty(ref) ? 1.0 : matched / length(ref)
-            @test ours == ref
-            push!(rows, @sprintf("| %s | %g | %d | %d | %d | %.2f%% | %.2f%% |", name, minsup,
-                                 length(ref), length(ours), matched, 100precision, 100recall))
+            db = read_spmf(dataset_path(name))
+            @testset "$name @ $minsup ($label)" for (label, mine) in MINERS
+                result = mine(db, minsup)
+                ours = to_dict(result)
+                matched = count(((k, v),) -> get(ref, k, -1) == v, ours)
+                precision = isempty(result) ? 1.0 : matched / length(result)
+                recall = isempty(ref) ? 1.0 : matched / length(ref)
+                @test length(result) == length(ref)
+                @test ours == ref
+                push!(rows, @sprintf("| %s | %g | %s | %d | %d | %d | %.2f%% | %.2f%% |", name, minsup,
+                                     label, length(ref), length(result), matched, 100precision, 100recall))
+            end
         end
         if !isempty(rows)
             mkpath(joinpath(ROOT, "results"))
@@ -140,8 +204,8 @@ const PAPER_DB = [[5, 2, 7, 4], [3, 5, 2, 1], [3, 2, 1, 9], [1, 4, 8], [1, 4, 3,
             Khớp = itemset có trong cả hai với cùng support.
             Precision = khớp / số itemset của ta; Recall = khớp / số itemset của SPMF.
 
-            | CSDL | minsup | SPMF | negFIN (Julia) | Khớp | Precision | Recall |
-            |---|---|---|---|---|---|---|
+            | CSDL | minsup | Phiên bản | SPMF | negFIN (Julia) | Khớp | Precision | Recall |
+            |---|---|---|---|---|---|---|---|
             $(join(rows, '\n'))
             """
             write(joinpath(ROOT, "results", "spmf_comparison.md"), report)

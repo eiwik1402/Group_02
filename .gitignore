@@ -1,0 +1,10 @@
+# Generated negFIN outputs from CLI and notebook examples
+/basic.txt
+/optimized.txt
+/out.txt
+/chess_output.txt
+
+# Local editor and notebook files
+.DS_Store
+.vscode/
+.ipynb_checkpoints/
