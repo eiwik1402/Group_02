@@ -1,27 +1,6 @@
-# Đo thời gian, bộ nhớ và scalability của negFIN.
-#
-#   julia tests/test_benchmark.jl                 # mọi CSDL
-#   julia tests/test_benchmark.jl chess mushrooms # chỉ một số CSDL
-#   julia tests/test_benchmark.jl --compare       # so sánh bản cơ bản và tối ưu
-#
-# Các thí nghiệm, cấu hình trong tests/configs.jl:
-#   minsup      : mỗi CSDL chạy ở nhiều mức minsup (BENCH_MINSUPS)
-#   scalability : giữ nguyên minsup, lấy 20%..100% số giao dịch (BENCH_SCALABILITY, BENCH_FRACTIONS)
-#   optimization: so sánh các phiên bản trên cùng dữ liệu và minsup (CONFIGS)
-#
-# Mỗi phép đo (CSDL, minsup, tỉ lệ giao dịch) chạy trong MỘT TIẾN TRÌNH Julia riêng,
-# vì bộ nhớ đỉnh (Sys.maxrss) là mức cao nhất của cả tiến trình và không đặt lại được.
-#
-# Các số đo:
-#   time_s          : thời gian nhỏ nhất khi khảo sát, trung vị khi so sánh (đã warm-up, không tính I/O)
-#   gc_time_s       : thời gian GC trong lần chạy đó
-#   alloc_mb        : tổng dung lượng cấp phát trong lần chạy đó (cộng dồn, không phải mức chiếm giữ)
-#   baseline_rss_mb : bộ nhớ đỉnh của tiến trình ngay trước khi chạy thuật toán (Julia + CSDL đã nạp)
-#   peak_rss_mb     : bộ nhớ đỉnh của tiến trình sau khi chạy xong
-#
-# Kết quả: results/stats/benchmark.csv (số liệu thô, dùng cho tests/plot_benchmark.jl)
-#          results/benchmark_sweep.md (khảo sát minsup và scalability)
-#          results/benchmark.md và results/stats/optimization.csv (so sánh tối ưu)
+# Chương 2: julia --project=. tests/test_benchmark.jl
+# Chương 1: julia --project=. tests/test_benchmark.jl --compare
+# Dùng --smoke để chạy thử hoặc truyền tên CSDL để chạy một phần Chương 2.
 
 using Printf
 using Random
@@ -29,7 +8,6 @@ include(joinpath(@__DIR__, "..", "src", "NegFIN.jl"))
 using .NegFIN
 include(joinpath(@__DIR__, "configs.jl"))
 
-const REPEAT = 3
 const COMPARISON_REPEAT = 5
 const SAMPLE_SEED = 42
 const MB = 2^20
@@ -47,29 +25,27 @@ end
 
 pruning_only(db, minsup) = NegFIN.mine_negfin(db, minsup, nothing, NegFIN.NInfo[])
 
-function worker(mine, name, minsup, fraction, comparison)
+function worker(mine, name, minsup, fraction)
     mine([[1, 2, 3], [1, 2], [1, 3], [2, 3], [3]], 0.4)
     db = sample_db(read_spmf(dataset_path(name)), fraction)
     GC.gc()
     baseline = Sys.maxrss()
 
-    repeats = comparison ? COMPARISON_REPEAT : REPEAT
-    runs = map(1:repeats) do _
+    runs = map(1:COMPARISON_REPEAT) do _
         GC.gc()
         @timed length(mine(db, minsup))
     end
     sort!(runs; by = run -> run.time)
-    chosen = runs[comparison ? cld(repeats, 2) : 1]
+    chosen = runs[cld(COMPARISON_REPEAT, 2)]
     peak = Sys.maxrss()
     println(join(("RESULT", length(db), chosen.value, chosen.time, chosen.gctime,
                   chosen.bytes / MB, baseline / MB, peak / MB), ','))
 end
 
 if !isempty(ARGS) && ARGS[1] == "--worker"
-    _, experiment, variant, name, minsup, fraction = ARGS
+    _, _, variant, name, minsup, fraction = ARGS
     miners = (basic = negfin_basic, pruning = pruning_only, optimized = negfin_optimized)
-    worker(miners[Symbol(variant)], name, parse(Float64, minsup), parse(Float64, fraction),
-           experiment == "optimization")
+    worker(miners[Symbol(variant)], name, parse(Float64, minsup), parse(Float64, fraction))
     exit(0)
 end
 
@@ -140,52 +116,4 @@ if !isempty(ARGS) && first(ARGS) == "--compare"
     exit(0)
 end
 
-md_row(key, r) = @sprintf("| %s | %s | %d | %.3f | %.3f | %.1f | %.1f |", r.dataset, key, r.itemsets,
-                          r.time_s, r.gc_time_s, r.peak_rss_mb, r.alloc_mb)
-
-keep(name) = isempty(ARGS) || name in ARGS
-
-mkpath(STATS_DIR)
-minsup_rows, scal_rows = String[], String[]
-open(STATS_CSV, "w") do csv
-    println(csv, join(COLUMNS, ','))
-
-    for (name, minsups) in BENCH_MINSUPS
-        keep(name) || continue
-        for minsup in minsups
-            r = measure!(csv, "minsup", name, minsup, 1.0)
-            push!(minsup_rows, md_row(@sprintf("%g", minsup), r))
-        end
-    end
-
-    for (name, minsup) in BENCH_SCALABILITY
-        keep(name) || continue
-        for fraction in BENCH_FRACTIONS
-            r = measure!(csv, "scalability", name, minsup, fraction)
-            push!(scal_rows, md_row(@sprintf("%d (%g%%)", r.transactions, 100 * fraction), r))
-        end
-    end
-end
-
-const TABLE_TAIL = "#itemset | Thời gian (s) | GC (s) | Bộ nhớ đỉnh (MB) | Cấp phát (MB) |\n|---|---|---|---|---|---|---|"
-
-report = """
-# Benchmark negFIN
-
-Julia $(VERSION), $(Sys.CPU_NAME), $(Sys.CPU_THREADS) luồng. Thời gian là min của $REPEAT lần chạy.
-"Bộ nhớ đỉnh" là mức cao nhất của cả tiến trình (gồm Julia và CSDL đã nạp), mỗi phép đo một tiến trình riêng.
-"Cấp phát" là tổng dung lượng cấp phát cộng dồn trong một lần chạy.
-Số liệu thô: `results/stats/benchmark.csv`.
-
-## Theo minsup
-
-| CSDL | minsup | $TABLE_TAIL
-$(join(minsup_rows, '\n'))
-
-## Scalability (giữ nguyên minsup, tăng số giao dịch)
-
-| CSDL | Số giao dịch | $TABLE_TAIL
-$(join(scal_rows, '\n'))
-"""
-write(joinpath(ROOT, "results", "benchmark_sweep.md"), report)
-println("\nĐã ghi results/stats/benchmark.csv và results/benchmark_sweep.md")
+include(joinpath(@__DIR__, "chapter2_benchmark.jl"))

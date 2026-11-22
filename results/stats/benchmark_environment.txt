@@ -1,0 +1,13 @@
+CPU: Apple M1
+RAM: 16.0 GiB
+Hệ điều hành: macOS 27.2.1 (Darwin 27.2.0 arm64)
+Julia: 1.11.4
+Số luồng Julia của tiến trình benchmark: 1
+Tiến trình Julia CLI và RAM đỉnh: 1 luồng
+Java CLI: -Xmx4g -XX:ActiveProcessorCount=1
+openjdk 25.0.5 2026-10-20 LTS
+OpenJDK Runtime Environment Temurin-25.0.5+8 (build 25.0.5+8-LTS)
+OpenJDK 64-Bit Server VM Temurin-25.0.5+8 (build 25.0.5+8-LTS, mixed mode, sharing)
+SHA-256 của SPMF: 4aa468384693b2016b457ea310a08cc24aa83abd42d3169ad65b9027778dfe6a
+Số lượt mỗi cấu hình: 5
+Seed lấy mẫu và tạo dữ liệu tổng hợp: 42

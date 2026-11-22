@@ -19,24 +19,19 @@ reference_path(name, minsup) = joinpath(ROOT, "tests", "spmf_reference", "$(name
 # Cấu hình benchmark (tests/test_benchmark.jl)
 # ----------------------------------------------------------------------------
 
-# Thí nghiệm 1 (thời gian và bộ nhớ theo minsup): các mức minsup của từng CSDL, giảm dần.
+# Bốn CSDL khảo sát minsup. Ngưỡng giữa cũng dùng để đo RAM đỉnh.
 const BENCH_MINSUPS = [
-    ("chess",      [0.90, 0.80, 0.70, 0.60]),
-    ("mushrooms",  [0.40, 0.30, 0.20, 0.10]),
-    ("connect",    [0.95, 0.90, 0.85, 0.80]),
-    ("pumsb",      [0.95, 0.90, 0.85, 0.80]),
-    ("retail",     [0.010, 0.005, 0.002, 0.001]),
-    ("T10I4D100K", [0.020, 0.010, 0.005, 0.002]),
-    ("accidents",  [0.80, 0.70, 0.60, 0.50]),
+    ("chess",      [0.80, 0.75, 0.70, 0.675, 0.65]),
+    ("mushrooms",  [0.40, 0.30, 0.20, 0.175, 0.15]),
+    ("retail",     [0.010, 0.0075, 0.005, 0.004, 0.003]),
+    ("T10I4D100K", [0.0125, 0.010, 0.005, 0.004, 0.003]),
 ]
 
-# Thí nghiệm 2 (scalability): giữ nguyên minsup, tăng dần số giao dịch.
-const BENCH_SCALABILITY = [
-    ("accidents",  0.60),
-    ("T10I4D100K", 0.005),
-]
-const BENCH_FRACTIONS = [0.2, 0.4, 0.6, 0.8, 1.0]
+const BENCH_SCALABILITY = ("accidents", 0.60)
+const BENCH_FRACTIONS = [0.10, 0.25, 0.50, 0.75, 1.0]
+const BENCH_LENGTHS = [5, 10, 15, 20, 25]
+const SYNTHETIC_TRANSACTIONS = 20_000
+const SYNTHETIC_ITEMS = 128
+const SYNTHETIC_MINSUP = 0.025
 
 const STATS_DIR = joinpath(ROOT, "results", "stats")
-const FIGURES_DIR = joinpath(ROOT, "results", "figures")
-const STATS_CSV = joinpath(STATS_DIR, "benchmark.csv")
