@@ -11,11 +11,7 @@
 # Bước 1: Xây dựng BMC-tree — Algorithm 1
 # ============================================================================
 
-"""
-Trả về (root, L1, supports) với `L1[k]` là item gốc có index k
-và `supports[k]` là support của nó.
-"""
-function construct_bmc_tree(db::AbstractVector{<:AbstractVector{T}}, minsup_count::Int, index_buffer) where {T}
+function frequent_item_order(db::AbstractVector{<:AbstractVector{T}}, minsup_count::Int) where {T}
     # Dòng 1: quét DB để đếm support từng item (mỗi item chỉ đếm 1 lần / giao dịch)
     counts = Dict{T,Int}()
     for tx in db, item in unique(tx)
@@ -27,6 +23,15 @@ function construct_bmc_tree(db::AbstractVector{<:AbstractVector{T}}, minsup_coun
     sort!(frequent; by = x -> (x[2], string(x[1])))   # tie-break để kết quả ổn định
     L1 = [x[1] for x in frequent]
     supports = [x[2] for x in frequent]
+    return L1, supports
+end
+
+"""
+Trả về (root, L1, supports) với `L1[k]` là item gốc có index k
+và `supports[k]` là support của nó.
+"""
+function construct_bmc_tree(db::AbstractVector{<:AbstractVector{T}}, minsup_count::Int, index_buffer) where {T}
+    L1, supports = frequent_item_order(db, minsup_count)
     nf = length(L1)
     index_of = Dict(item => k for (k, item) in enumerate(L1))
 
@@ -89,6 +94,13 @@ function candidate_loss(nodes, bit, present, max_loss, ::Nothing)
     return neg, sum((ni.count for ni in neg); init = 0)
 end
 
+function candidate_source(node, sibling, first_level, nodesets)
+    # Definition 10: ở mức 1, lấy node-path không chứa item của nút anh em.
+    first_level && return nodesets[node.item], sibling.item, false
+    # Property 7: ở mức sâu hơn, giữ phần NegNodeset của anh em có chứa item đang mở rộng.
+    return sibling.negnodeset, node.item, true
+end
+
 """
     construct_frequent_itemset_tree!(result, N, siblings, level, nodesets, minsup_count, fis_parent, candidate_buffer)
 
@@ -106,13 +118,7 @@ function construct_frequent_itemset_tree!(result, N::FITNode, siblings::Abstract
 
     for S in siblings
         i = S.item
-        nodes, bit, present = if level == 1
-            # Giữ N-info có bit của item i bằng 0 (i không có trong node-path)
-            nodesets[N.item], i, false
-        else
-            # Q = iX là node anh em S; giữ N-info có bit của item j = N.item bằng 1
-            S.negnodeset, N.item, true
-        end
+        nodes, bit, present = candidate_source(N, S, level == 1, nodesets)
 
         # Property 6 & 8: support(R) = support(P) − Σ count trong NegNodeset(R)
         neg, loss = candidate_loss(nodes, bit, present, max_loss, candidate_buffer)

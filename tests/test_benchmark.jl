@@ -44,7 +44,7 @@ end
 
 if !isempty(ARGS) && ARGS[1] == "--worker"
     _, _, variant, name, minsup, fraction = ARGS
-    miners = (basic = negfin_basic, pruning = pruning_only, optimized = negfin_optimized)
+    miners = (basic = negfin_basic, pruning = pruning_only, optimized = negfin_optimized, compact = negfin_compact)
     worker(miners[Symbol(variant)], name, parse(Float64, minsup), parse(Float64, fraction))
     exit(0)
 end
@@ -106,8 +106,8 @@ function compare_optimization()
     """
     mkpath(STATS_DIR)
     write(joinpath(STATS_DIR, "optimization.csv"), take!(csv))
-    write(joinpath(ROOT, "results", "benchmark.md"), report)
-    println("\nĐã ghi results/stats/optimization.csv và results/benchmark.md")
+    write(joinpath(ROOT, "results", "optimization_benchmark.md"), report)
+    println("\nĐã ghi results/stats/optimization.csv và results/optimization_benchmark.md")
 end
 
 if !isempty(ARGS) && first(ARGS) == "--compare"

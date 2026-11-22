@@ -1,6 +1,6 @@
 # Chạy negFIN từ dòng lệnh, input/output theo định dạng SPMF.
 #
-#   julia main.jl [--optimized] <input.txt> <output.txt> <minsup>
+#   julia main.jl [--optimized|--compact] <input.txt> <output.txt> <minsup>
 #
 #   minsup : tỉ lệ "0.4" hoặc phần trăm "40%"
 
@@ -9,13 +9,35 @@ using .NegFIN
 using Printf
 
 const USAGE = """
-Cách dùng: julia main.jl [--optimized] <input.txt> <output.txt> <minsup>
+Cách dùng: julia main.jl [--optimized|--compact] <input.txt> <output.txt> <minsup>
   vd: julia main.jl --optimized data/benchmark/chess.txt out.txt 80%
 """
 
+function write_compact(io::IO, db, minsup)
+    return negfin_compact(db, minsup) do items, support
+        NegFIN.write_sorted_itemset(io, sort!(items), support)
+    end
+end
+
+function write_compact(output, db, minsup)
+    path = abspath(output)
+    if islink(path) || (ispath(path) && !isfile(path))
+        return open(io -> write_compact(io, db, minsup), path, "w")
+    end
+    return mktemp(dirname(path)) do temporary, io
+        count = write_compact(io, db, minsup)
+        close(io)
+        # Cùng thư mục để thay file đích bằng một thao tác rename.
+        Base.Filesystem.rename(temporary, path)
+        count
+    end
+end
+
 function main(args)
-    optimized = !isempty(args) && first(args) == "--optimized"
-    positional = optimized ? args[2:end] : args
+    flag = isempty(args) ? "" : first(args)
+    optimized = flag == "--optimized"
+    compact = flag == "--compact"
+    positional = optimized || compact ? args[2:end] : args
     if length(positional) != 3
         print(stderr, USAGE)
         return 1
@@ -32,13 +54,16 @@ function main(args)
     mine = optimized ? negfin_optimized : negfin_basic
 
     db = read_spmf(input)
-    stats = @timed begin
+    stats = @timed if compact
+        write_compact(output, db, minsup)
+    else
         res = mine(db, minsup)
         write_spmf(output, res)
         length(res)
     end
 
-    @printf("Thuật toán      : negFIN%s\n", optimized ? " (tối ưu)" : "")
+    variant = compact ? " (compact)" : optimized ? " (tối ưu)" : ""
+    @printf("Thuật toán      : negFIN%s\n", variant)
     @printf("Số giao dịch    : %d\n", length(db))
     @printf("minsup          : %s (≥ %d giao dịch)\n", minsup_str, min_support_count(length(db), minsup))
     @printf("Số tập phổ biến : %d\n", stats.value)

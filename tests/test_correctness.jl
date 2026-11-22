@@ -16,10 +16,10 @@ using .NegFIN
 include(joinpath(@__DIR__, "configs.jl"))
 
 """Tham chiếu vét cạn: duyệt mọi tập con của tập item (chỉ dùng cho CSDL nhỏ)."""
-function brute_force(db, minsup::Float64)
-    items = sort!(unique(reduce(vcat, db; init = Int[])))
+function brute_force(db::AbstractVector{<:AbstractVector{T}}, minsup::Float64) where {T}
+    items = sort!(unique(reduce(vcat, db; init = T[])))
     sets = [Set(tx) for tx in db]
-    out = Dict{Vector{Int},Int}()
+    out = Dict{Vector{T},Int}()
     for mask in 1:(2^length(items) - 1)
         P = [items[b] for b in 1:length(items) if (mask >> (b - 1)) & 1 == 1]
         sup = count(s -> all(in(s), P), sets)
@@ -33,7 +33,7 @@ random_db(rng, ntrans, nitems, maxlen) =
 
 # Ví dụ Table 1 trong bài báo: a=1, b=2, c=3, d=4, e=5, f=6, g=7, h=8, i=9
 const PAPER_DB = [[5, 2, 7, 4], [3, 5, 2, 1], [3, 2, 1, 9], [1, 4, 8], [1, 4, 3, 2, 6]]
-const MINERS = (("Cơ bản", negfin_basic), ("Tối ưu", negfin_optimized))
+const MINERS = (("Cơ bản", negfin_basic), ("Tối ưu", negfin_optimized), ("Compact", negfin_compact))
 
 @testset "negFIN" begin
 
@@ -62,6 +62,7 @@ const MINERS = (("Cơ bản", negfin_basic), ("Tối ưu", negfin_optimized))
             basic = negfin_basic(db, minsup)
             @test to_dict(basic) == ref
             @test negfin_optimized(db, minsup) == basic
+            @test negfin_compact(db, minsup) == basic
         end
     end
 
@@ -81,6 +82,20 @@ const MINERS = (("Cơ bản", negfin_basic), ("Tối ưu", negfin_optimized))
         res = mine(db, 0.15)
         @test !isempty(res)
         @test all(count(tx -> issubset(P, tx), db) == sup for (P, sup) in res)   # support đếm lại trực tiếp
+    end
+
+    @testset "Compact phát theo thứ tự với promotion ở nhiều mức" begin
+        db = [["a", "b", "c", "d"], ["a", "b", "c", "d"], ["a", "b"], ["a", "b"],
+              ["b"], ["c", "d"], ["c", "d"], ["d"]]
+        streamed = Tuple{Vector{String},Int}[]
+        n = negfin_compact(db, 0.25) do items, support
+            push!(streamed, (copy(items), support))
+        end
+        @test streamed == negfin_basic(db, 0.25)
+        @test to_dict(streamed) == brute_force(db, 0.25)
+        @test n == length(streamed)
+        @test negfin_compact(db, 0.25) == streamed
+        @test_throws ArgumentError negfin_compact(identity, db, 25)
     end
 
     @testset "Tỉa nhánh quanh ngưỡng support" begin
@@ -159,9 +174,12 @@ const MINERS = (("Cơ bản", negfin_basic), ("Tối ưu", negfin_optimized))
                 @test success(pipeline(`$julia $main $input $out $minsup`; stdout = devnull))
                 @test length(read_spmf_output(out)) == 12
             end
-            optimized = joinpath(dir, "optimized.txt")
-            @test success(pipeline(`$julia $main --optimized $input $optimized 40%`; stdout = devnull))
-            @test read(optimized) == read(joinpath(dir, "out1.txt"))
+            for flag in ("--optimized", "--compact")
+                out = joinpath(dir, lstrip(flag, '-') * ".txt")
+                write(out, "kết quả cũ")
+                @test success(pipeline(`$julia $main $flag $input $out 40%`; stdout = devnull))
+                @test read(out) == read(joinpath(dir, "out1.txt"))
+            end
             @test !success(pipeline(`$julia $main $input`; stderr = devnull))      # thiếu tham số
 
             invalid = joinpath(dir, "invalid.txt")
