@@ -1,7 +1,7 @@
 # Các cấu trúc dữ liệu của negFIN.
 
 # ============================================================================
-# Bản cơ bản (src/algorithm/negfin_basic.jl)
+# Cấu trúc dùng bởi src/algorithm/negfin.jl
 # ============================================================================
 
 """N-info của một node trong BMC-tree: cặp (bitmap-code, count) — Definition 8."""

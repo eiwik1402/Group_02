@@ -71,8 +71,10 @@ function parse_minsup(s::AbstractString)
 end
 
 """Ghi một itemset theo định dạng SPMF (item sắp tăng dần)."""
-function write_itemset(io::IO, items, support::Integer)
-    join(io, sort(items), ' ')
+write_itemset(io::IO, items, support::Integer) = write_sorted_itemset(io, sort(items), support)
+
+function write_sorted_itemset(io::IO, items, support::Integer)
+    join(io, items, ' ')
     print(io, " #SUP: ", support, '\n')
 end
 

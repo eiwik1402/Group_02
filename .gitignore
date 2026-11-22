@@ -1,6 +1,7 @@
 # Generated negFIN outputs from CLI and notebook examples
 /basic.txt
 /optimized.txt
+/compact.txt
 /out.txt
 /chess_output.txt
 
@@ -8,3 +9,7 @@
 .DS_Store
 .vscode/
 .ipynb_checkpoints/
+
+# Partial benchmark runs
+/results/smoke/
+/results/partial/
