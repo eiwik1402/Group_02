@@ -32,12 +32,13 @@ def save(fig, directory, name):
     plt.close(fig)
 
 
-def plot_time(ax, rows, x_col, label, color, marker="o", x_scale=1):
+def plot_time(ax, rows, x_col, label, color, marker="o", x_scale=1, prefix="time"):
+    """Vẽ trung vị cột `<prefix>_s`, thanh sai số từ `<prefix>_q1_s` đến `<prefix>_q3_s`."""
     x = [float(row[x_col]) * x_scale for row in rows]
-    center = [float(row["time_s"]) for row in rows]
+    center = [float(row[f"{prefix}_s"]) for row in rows]
     errors = [
-        [value - float(row["time_q1_s"]) for row, value in zip(rows, center)],
-        [float(row["time_q3_s"]) - value for row, value in zip(rows, center)],
+        [value - float(row[f"{prefix}_q1_s"]) for row, value in zip(rows, center)],
+        [float(row[f"{prefix}_q3_s"]) - value for row, value in zip(rows, center)],
     ]
     ax.errorbar(x, center, yerr=errors, marker=marker, capsize=3, linewidth=1.6,
                 label=label, color=color)
@@ -93,20 +94,17 @@ def plot_internal_time(groups, directory):
     names = list(groups)
     fig, axes = minsup_axes(len(names))
     for name, ax in zip(names, axes.flat):
-        series = {variant: sorted((row for row in groups[name] if row["variant"] == variant),
-                                  key=lambda row: float(row["minsup"]))
-                  for variant in ("optimized", "optimized_mine", "spmf")}
-        plot_time(ax, series["optimized"], "minsup", "Julia (read + mine + write)",
-                  JULIA_COLOR, x_scale=100)
-        if series["optimized_mine"]:
-            plot_time(ax, series["optimized_mine"], "minsup", "Julia (mine only)",
-                      "#56B4E9", marker="^", x_scale=100)
-        plot_time(ax, series["spmf"], "minsup", "SPMF (Total time)", SPMF_COLOR,
-                  marker="s", x_scale=100)
+        rows = sorted(groups[name], key=lambda row: float(row["minsup"]))
+        plot_time(ax, rows, "minsup", "Julia (read + mine + write)", JULIA_COLOR,
+                  x_scale=100, prefix="julia_internal")
+        plot_time(ax, rows, "minsup", "Julia (mine only)", "#56B4E9", marker="^",
+                  x_scale=100, prefix="julia_mine")
+        plot_time(ax, rows, "minsup", "SPMF (Total time)", SPMF_COLOR, marker="s",
+                  x_scale=100, prefix="spmf_internal")
         axis_style(ax, "minsup (%)", "Internal runtime (s, log scale)")
         ax.set_yscale("log")
         ax.autoscale(axis="y")
-        finish_minsup_axis(ax, name, [100 * float(row["minsup"]) for row in series["optimized"]])
+        finish_minsup_axis(ax, name, [100 * float(row["minsup"]) for row in rows])
         ax.legend(frameon=False, fontsize=8)
     for ax in list(axes.flat)[len(names):]:
         ax.set_visible(False)
@@ -226,15 +224,9 @@ def main():
     if minsup_groups:
         plot_minsup(minsup_groups, directory, "time")
         plot_minsup(minsup_groups, directory, "itemsets")
-    internal_groups = defaultdict(list)
-    for row in rows:
-        if row["experiment"] == "minsup_internal":
-            internal_groups[row["dataset"]].append(row)
-    if internal_groups:
-        plot_internal_time(internal_groups, directory)
-
+    # Thời gian nội bộ và bộ đếm công việc nằm trong benchmark_diagnostics.csv.
     work = []
-    work_path = results / "stats" / "benchmark_work.csv"
+    work_path = results / "stats" / "benchmark_diagnostics.csv"
     if work_path.exists():
         with work_path.open(encoding="utf-8", newline="") as source:
             work = list(csv.DictReader(source))
@@ -243,6 +235,7 @@ def main():
         if row["experiment"] == "minsup":
             work_groups[row["dataset"]].append(row)
     if work_groups:
+        plot_internal_time(work_groups, directory)
         plot_work(work_groups, directory)
 
     for experiment, plot in (("peak_memory", plot_memory), ("transaction_length", plot_length)):

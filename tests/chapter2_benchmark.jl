@@ -77,11 +77,16 @@ function compare_cli!(rows, correctness, dir, config, repeats, check_basic)
     end
     record_runs!(rows, config, "optimized", length(optimized), times[1])
     record_runs!(rows, config, "spmf", length(reference), times[2])
+    return measure_internal(config, dir, repeats, length(reference), spmf_internal)
+end
 
-    # Thời gian nội bộ, không gồm khởi động JVM/Julia và JIT.
-    # SPMF tự đo từ lúc đọc file tới lúc ghi xong, nên bản Julia "optimized" cũng gồm đọc + khai thác + ghi;
-    # "optimized_mine" chỉ gồm hàm khai thác.
-    internal = merge(config, (; experiment = "minsup_internal"))
+"""
+Thời gian nội bộ, không gồm khởi động JVM/Julia và JIT.
+SPMF tự đo từ lúc đọc file tới lúc ghi xong (`spmf_internal`, lấy từ các lượt CLI),
+nên `julia_internal` cũng gồm đọc + khai thác + ghi; `julia_mine` chỉ gồm hàm khai thác.
+"""
+function measure_internal(config, dir, repeats, spmf_itemsets, spmf_internal)
+    julia_out = joinpath(dir, "julia_internal.txt")
     full, mine_only = Float64[], Float64[]
     itemsets = 0
     for _ in 1:repeats
@@ -96,9 +101,12 @@ function compare_cli!(rows, correctness, dir, config, repeats, check_basic)
         GC.gc()
         push!(mine_only, @elapsed negfin_optimized(db, config.minsup))
     end
-    record_runs!(rows, internal, "optimized", itemsets, full)
-    record_runs!(rows, internal, "optimized_mine", itemsets, mine_only)
-    record_runs!(rows, internal, "spmf", length(reference), spmf_internal)
+    itemsets == spmf_itemsets || error("Số tập lệch SPMF trên $(config.dataset) minsup=$(config.minsup)")
+    @printf("%-18s %-11s internal   minsup=%-7g julia=%.3f s  mine=%.3f s  spmf=%.3f s
+",
+            config.experiment, config.dataset, config.minsup,
+            median(full), median(mine_only), median(spmf_internal))
+    return (; julia_internal = full, julia_mine = mine_only, spmf_internal)
 end
 
 """Đọc dòng "Total time ~ ... ms" mà SPMF in ra sau khi chạy, đổi sang giây."""
@@ -151,7 +159,23 @@ function bmc_node_count(db, minsup)
     return total
 end
 
-function record_work!(work, config, db)
+"""Trung vị và tứ phân vị của từng loại thời gian nội bộ; để trống khi không đo."""
+function timing_columns(timings)
+    columns = Pair{Symbol,Any}[]
+    for name in (:julia_internal, :julia_mine, :spmf_internal)
+        values = timings === nothing ? nothing : timings[name]
+        push!(columns, Symbol(name, "_s") => values === nothing ? nothing : median(values))
+        push!(columns, Symbol(name, "_q1_s") => values === nothing ? nothing : quantile(values, 0.25))
+        push!(columns, Symbol(name, "_q3_s") => values === nothing ? nothing : quantile(values, 0.75))
+    end
+    return NamedTuple(columns)
+end
+
+"""
+Một dòng của `benchmark_diagnostics.csv`: bộ đếm khối lượng công việc của bản tối ưu và,
+với thực nghiệm minsup, thời gian nội bộ của Julia và SPMF.
+"""
+function record_work!(work, config, db, timings = nothing)
     counter = CountingBuffer()
     itemsets = length(NegFIN.mine_negfin(db, config.minsup, Int[], counter))
     push!(work, (; config.experiment, config.dataset, config.minsup, config.fraction,
@@ -159,7 +183,8 @@ function record_work!(work, config, db)
                  frequent_items = length(first(NegFIN.frequent_item_order(db,
                      min_support_count(length(db), config.minsup)))),
                  bmc_nodes = bmc_node_count(db, config.minsup),
-                 candidates = counter.candidates, pruned = counter.pruned, ninfo_reads = counter.reads))
+                 candidates = counter.candidates, pruned = counter.pruned, ninfo_reads = counter.reads,
+                 timing_columns(timings)...))
     @printf("%-18s %-11s work       minsup=%-7g nodes=%-8d candidates=%-9d reads=%d\n",
             config.experiment, config.dataset, config.minsup, last(work).bmc_nodes,
             counter.candidates, counter.reads)
@@ -284,8 +309,8 @@ function chapter2(args)
             for minsup in (smoke ? [center] : minsups)
                 config = (; experiment = "minsup", dataset = name, minsup, fraction = 1.0,
                           profile.transactions, profile.avg_length)
-                compare_cli!(rows, correctness, dir, config, repeats, minsup == center)
-                record_work!(work, config, db)
+                timings = compare_cli!(rows, correctness, dir, config, repeats, minsup == center)
+                record_work!(work, config, db, timings)
             end
             config = (; experiment = "peak_memory", dataset = name, minsup = center, fraction = 1.0,
                       profile.transactions, profile.avg_length)
@@ -310,7 +335,7 @@ function chapter2(args)
         for width in (smoke ? BENCH_LENGTHS[1:1] : BENCH_LENGTHS)
             # Giữ cùng hoán vị cho từng giao dịch ở tất cả chiều rộng.
             rng = MersenneTwister(SAMPLE_SEED)
-            db = [sort!(randperm(rng, SYNTHETIC_ITEMS)[1:width]) for _ in 1:SYNTHETIC_TRANSACTIONS]
+            db = [sort!(stable_randperm(rng, SYNTHETIC_ITEMS)[1:width]) for _ in 1:SYNTHETIC_TRANSACTIONS]
             config = (; experiment = "transaction_length", dataset = "synthetic",
                       minsup = SYNTHETIC_MINSUP, fraction = 1.0,
                       transactions = length(db), avg_length = Float64(width))
@@ -323,7 +348,7 @@ function chapter2(args)
     write_csv(joinpath(stats_dir, "benchmark_runs.csv"), rows)
     write_csv(joinpath(stats_dir, "benchmark.csv"), summarize_runs(rows))
     write_csv(joinpath(stats_dir, "benchmark_datasets.csv"), profiles)
-    isempty(work) || write_csv(joinpath(stats_dir, "benchmark_work.csv"), work)
+    isempty(work) || write_csv(joinpath(stats_dir, "benchmark_diagnostics.csv"), work)
     if !isempty(correctness)
         write_csv(joinpath(stats_dir, "benchmark_correctness.csv"), correctness)
     end
