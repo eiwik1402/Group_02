@@ -40,7 +40,11 @@ Số liệu chi tiết và quy trình đo nằm trong [phân tích Chương 2](r
 
 ## Chương 3 · Ứng dụng 1 · Phân tích giỏ hàng
 
-[Notebook Ứng dụng 1](notebooks/ung_dung_1.ipynb) tải dữ liệu UCI Online Retail, chuyển từng hóa đơn thành giỏ hàng, gọi negFIN Compact và sinh top 10 luật kết hợp theo lift. Có thể chạy cùng quy trình từ thư mục gốc của repo.
+Báo cáo và mã thực nghiệm của Ứng dụng 1 nằm trong cùng notebook. Nội dung đi từ chuẩn bị dữ liệu UCI Online Retail đến khai thác bằng negFIN Compact, xếp top 10 luật theo lift và diễn giải ý nghĩa kinh doanh. Trên Colab, chọn **Run all** với kernel Python 3. [Notebook Chương 3](notebooks/ung_dung_1.ipynb) · [Mở trên Google Colab](https://colab.research.google.com/github/eiwik1402/negFIN_FIM/blob/main/notebooks/ung_dung_1.ipynb)
+
+Với repo riêng tư, thêm `NEGFIN_GITHUB_TOKEN` trong **Colab → Secrets** và bật **Notebook access**. Dùng token có quyền đọc repo. Nếu GitHub cho phép chọn repo này khi tạo fine-grained token, chọn riêng `negFIN_FIM` với quyền **Contents: Read-only**. Nếu link Colab chưa mở được bản notebook, mở file `.ipynb` qua **File → Upload notebook**. [Hướng dẫn tạo token và giới hạn quyền của GitHub](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens)
+
+Có thể chạy cùng quy trình từ thư mục gốc của repo.
 
 ```sh
 python3 -m pip install openpyxl==3.1.5
@@ -48,6 +52,6 @@ python3 scripts/market_basket.py
 python3 -m unittest discover -s tests -p test_market_basket.py
 ```
 
-Script dùng Python 3.9 trở lên và Julia 1.9 trở lên. Mặc định dữ liệu tải về và tệp trung gian nằm trong `results/market_basket_run/`. Dùng `--input` nếu đã có tệp ZIP hoặc XLSX từ UCI. Notebook tìm mã nguồn trên máy local hoặc lấy từ nhánh làm Ứng dụng 1 trên GitHub, rồi thử `main` nếu nhánh đó đã được xóa.
+Script dùng Python 3.9 trở lên và Julia 1.9 trở lên. Mặc định dữ liệu tải về và tệp trung gian nằm trong `results/market_basket_run/`. Nếu đã tải ZIP hoặc XLSX từ UCI, truyền `--input` cho script hoặc đặt `NEGFIN_ONLINE_RETAIL` thành đường dẫn tới tệp trước khi chạy notebook.
 
-Xem [báo cáo Ứng dụng 1](results/chapter3_market_basket.md), [bảng top 10](results/market_basket/top10_rules.csv) và [số liệu tái lập](results/market_basket/summary.json).
+Kết quả tham chiếu có sẵn dưới dạng CSV và JSON. [Bảng top 10](results/market_basket/top10_rules.csv) · [Thống kê lần chạy](results/market_basket/summary.json)
