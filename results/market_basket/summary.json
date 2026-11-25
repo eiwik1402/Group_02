@@ -1,0 +1,56 @@
+{
+  "raw_rows": 541909,
+  "removed_rows": {
+    "cancelled_invoice": 9288,
+    "excluded_stock_code": 2343,
+    "nonpositive_price": 1181,
+    "nonpositive_quantity": 1336
+  },
+  "excluded_stock_codes": {
+    "AMAZONFEE": 2,
+    "B": 1,
+    "BANK CHARGES": 12,
+    "C2": 141,
+    "DOT": 706,
+    "GIFT_0001_10": 8,
+    "GIFT_0001_20": 9,
+    "GIFT_0001_30": 7,
+    "GIFT_0001_40": 3,
+    "GIFT_0001_50": 4,
+    "M": 322,
+    "POST": 1126,
+    "S": 2
+  },
+  "retained_rows": 527761,
+  "duplicate_product_presences_collapsed": 10471,
+  "baskets": 19773,
+  "uk_baskets": 17901,
+  "products": 3799,
+  "mean_basket_size": 26.161432256106814,
+  "max_basket_size": 1106,
+  "source": "online-retail.zip",
+  "source_sha256": "f5385cbb54bbebf7196389109c6b0621faab0c304e3702548165e71c84aede8b",
+  "minsup": 0.01,
+  "minconf": 0.6,
+  "experiments": [
+    {
+      "minsup": 0.02,
+      "frequent_itemsets": 395,
+      "max_itemset_size": 3,
+      "qualifying_rules": 30
+    },
+    {
+      "minsup": 0.01,
+      "frequent_itemsets": 2026,
+      "max_itemset_size": 5,
+      "qualifying_rules": 574
+    },
+    {
+      "minsup": 0.005,
+      "frequent_itemsets": 17498,
+      "max_itemset_size": 6,
+      "qualifying_rules": 15749
+    }
+  ],
+  "verified_top_rules": 10
+}

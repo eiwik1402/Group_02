@@ -13,3 +13,7 @@
 # Partial benchmark runs
 /results/smoke/
 /results/partial/
+
+# Dữ liệu tải về và kết quả chạy lại của Ứng dụng 1
+/results/market_basket_run/
+__pycache__/

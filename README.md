@@ -37,3 +37,17 @@ python3 tests/plot_benchmark.py
 - Thêm `--smoke` vào lệnh benchmark để chạy nhanh. Kết quả này nằm trong `results/smoke/`. Chỉ định tên CSDL để chạy một phần và lưu trong `results/partial/`. Có thể chọn thư mục khác bằng biến `NEGFIN_BENCHMARK_DIR` và chỉ định đường dẫn thư mục đó cho script vẽ.
 
 Số liệu chi tiết và quy trình đo nằm trong [phân tích Chương 2](results/chapter2_evaluation.md). [Notebook demo](notebooks/demo.ipynb) dùng kernel Python trên Colab và gọi các script Julia qua dòng lệnh.
+
+## Chương 3 · Ứng dụng 1 · Phân tích giỏ hàng
+
+[Notebook Ứng dụng 1](notebooks/ung_dung_1.ipynb) tải dữ liệu UCI Online Retail, chuyển từng hóa đơn thành giỏ hàng, gọi negFIN Compact và sinh top 10 luật kết hợp theo lift. Có thể chạy cùng quy trình từ thư mục gốc của repo.
+
+```sh
+python3 -m pip install openpyxl==3.1.5
+python3 scripts/market_basket.py
+python3 -m unittest discover -s tests -p test_market_basket.py
+```
+
+Script dùng Python 3.9 trở lên và Julia 1.9 trở lên. Mặc định dữ liệu tải về và tệp trung gian nằm trong `results/market_basket_run/`. Dùng `--input` nếu đã có tệp ZIP hoặc XLSX từ UCI. Notebook tìm mã nguồn trên máy local hoặc lấy từ nhánh làm Ứng dụng 1 trên GitHub, rồi thử `main` nếu nhánh đó đã được xóa.
+
+Xem [báo cáo Ứng dụng 1](results/chapter3_market_basket.md), [bảng top 10](results/market_basket/top10_rules.csv) và [số liệu tái lập](results/market_basket/summary.json).
