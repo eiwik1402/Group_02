@@ -40,11 +40,14 @@ Số liệu chi tiết và quy trình đo nằm trong [phân tích Chương 2](r
 
 ## Chương 3 · Ứng dụng 1 · Phân tích giỏ hàng
 
-Báo cáo và mã thực nghiệm của Ứng dụng 1 nằm trong cùng notebook. Nội dung đi từ chuẩn bị dữ liệu UCI Online Retail đến khai thác bằng negFIN Compact, xếp top 10 luật theo lift và diễn giải ý nghĩa kinh doanh. Trên Colab, chọn **Run all** với kernel Python 3. [Notebook Chương 3](notebooks/ung_dung_1.ipynb) · [Mở trên Google Colab](https://colab.research.google.com/github/eiwik1402/negFIN_FIM/blob/main/notebooks/ung_dung_1.ipynb)
+Báo cáo và mã Python của Ứng dụng 1 nằm trong hai notebook tương ứng với môi trường chạy. Cả hai chuẩn bị dữ liệu UCI Online Retail, gọi negFIN Compact từ mã Julia dùng chung, rồi xếp top 10 luật theo lift và diễn giải ý nghĩa kinh doanh.
 
-Với repo riêng tư, thêm `NEGFIN_GITHUB_TOKEN` trong **Colab → Secrets** và bật **Notebook access**. Dùng token có quyền đọc repo. Nếu GitHub cho phép chọn repo này khi tạo fine-grained token, chọn riêng `negFIN_FIM` với quyền **Contents: Read-only**. Nếu link Colab chưa mở được bản notebook, mở file `.ipynb` qua **File → Upload notebook**. [Hướng dẫn tạo token và giới hạn quyền của GitHub](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens)
+- **Local.** Cài Julia 1.9 trở lên trên `PATH` và mở notebook từ checkout của dự án với kernel Python 3. [Notebook local](notebooks/ung_dung_1_local.ipynb)
+- **Google Colab.** Dùng runtime Python 3 và chọn **Run all**. Notebook clone mã Julia từ nhánh `main` của repo công khai mà không cần token và cài Julia nếu cần. [Notebook Colab](notebooks/ung_dung_1_colab.ipynb) · [Mở trên Google Colab](https://colab.research.google.com/github/eiwik1402/negFIN_FIM/blob/main/notebooks/ung_dung_1_colab.ipynb)
 
-Có thể chạy cùng quy trình từ thư mục gốc của repo.
+Nếu repo chưa công khai, mở file `.ipynb` qua **File → Upload notebook** và chọn ZIP mã nguồn khi ô đầu yêu cầu.
+
+Có thể chạy script CLI riêng từ thư mục gốc của repo.
 
 ```sh
 python3 -m pip install openpyxl==3.1.5
