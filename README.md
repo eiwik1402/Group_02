@@ -40,7 +40,14 @@ Số liệu chi tiết và quy trình đo nằm trong [phân tích Chương 2](r
 
 ## Chương 3 · Ứng dụng 1 · Phân tích giỏ hàng
 
-[Notebook Ứng dụng 1](notebooks/ung_dung_1.ipynb) tải dữ liệu UCI Online Retail, chuyển từng hóa đơn thành giỏ hàng, gọi negFIN Compact và sinh top 10 luật kết hợp theo lift. Có thể chạy cùng quy trình từ thư mục gốc của repo.
+Báo cáo và mã Python của Ứng dụng 1 nằm trong hai notebook tương ứng với môi trường chạy. Cả hai chuẩn bị dữ liệu UCI Online Retail, gọi negFIN Compact từ mã Julia dùng chung, rồi xếp top 10 luật theo lift và diễn giải ý nghĩa kinh doanh.
+
+- **Local.** Cài Julia 1.9 trở lên trên `PATH` và mở notebook từ checkout của dự án với kernel Python 3. [Notebook local](notebooks/ung_dung_1_local.ipynb)
+- **Google Colab.** Dùng runtime Python 3 và chọn **Run all**. Notebook clone mã Julia từ nhánh `main` của repo công khai mà không cần token và cài Julia nếu cần. [Notebook Colab](notebooks/ung_dung_1_colab.ipynb) · [Mở trên Google Colab](https://colab.research.google.com/github/eiwik1402/negFIN_FIM/blob/main/notebooks/ung_dung_1_colab.ipynb)
+
+Nếu repo chưa công khai, mở file `.ipynb` qua **File → Upload notebook** và chọn ZIP mã nguồn khi ô đầu yêu cầu.
+
+Có thể chạy script CLI riêng từ thư mục gốc của repo.
 
 ```sh
 python3 -m pip install openpyxl==3.1.5
@@ -48,6 +55,6 @@ python3 scripts/market_basket.py
 python3 -m unittest discover -s tests -p test_market_basket.py
 ```
 
-Script dùng Python 3.9 trở lên và Julia 1.9 trở lên. Mặc định dữ liệu tải về và tệp trung gian nằm trong `results/market_basket_run/`. Dùng `--input` nếu đã có tệp ZIP hoặc XLSX từ UCI. Notebook tìm mã nguồn trên máy local hoặc lấy từ nhánh làm Ứng dụng 1 trên GitHub, rồi thử `main` nếu nhánh đó đã được xóa.
+Script dùng Python 3.9 trở lên và Julia 1.9 trở lên. Mặc định dữ liệu tải về và tệp trung gian nằm trong `results/market_basket_run/`. Nếu đã tải ZIP hoặc XLSX từ UCI, truyền `--input` cho script hoặc đặt `NEGFIN_ONLINE_RETAIL` thành đường dẫn tới tệp trước khi chạy notebook.
 
-Xem [báo cáo Ứng dụng 1](results/chapter3_market_basket.md), [bảng top 10](results/market_basket/top10_rules.csv) và [số liệu tái lập](results/market_basket/summary.json).
+Kết quả tham chiếu có sẵn dưới dạng CSV và JSON. [Bảng top 10](results/market_basket/top10_rules.csv) · [Thống kê lần chạy](results/market_basket/summary.json)
