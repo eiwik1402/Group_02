@@ -22,8 +22,6 @@ Mật độ bằng số item trung bình mỗi giao dịch chia cho số item kh
 
 Để giải thích các đồ thị, một lượt chạy chẩn đoán trên cùng dữ liệu, cấu hình và seed đếm thêm số nút BMC-tree (bỏ nút gốc), số ứng viên được xét và số lượt đọc N-info trong vòng kiểm tra bitmap. Một N-info có thể được đọc ở nhiều ứng viên. Các bộ đếm mô tả khối lượng công việc bên trong negFIN. Số liệu thời gian và RSS trên đồ thị dùng các lượt đo trong CSV. [Dựng BMC-tree và liệt kê ứng viên](../src/algorithm/negfin.jl) · [Vòng duyệt N-info](../src/algorithm/negfin_optimized.jl)
 
-CSV chẩn đoán và biểu đồ thời gian nội bộ đã lưu lấy từ lần đo chẩn đoán trước. Khi chạy lại benchmark, biểu đồ này dùng trung vị và hai tứ phân vị của các cặp đo sau warm-up cho thời gian đọc, khai thác và ghi. Thời gian chỉ khai thác của Julia vẫn được đo riêng trên dữ liệu đã nạp.
-
 ## Phân tích độ phức tạp
 
 Phần này nêu các thành phần chi phí của cài đặt để các mục thực nghiệm sau dẫn chiếu lại. Ký hiệu: `n` số giao dịch, `L` độ dài giao dịch trung bình, `m` số item phổ biến, `w = ⌈m/64⌉` số word của một bitmap, `|BMC|` số nút BMC-tree, `F` tập các frequent itemset.
@@ -76,7 +74,7 @@ python3 tests/plot_benchmark.py
 
 **Hình 1.** Trung bình số học và độ lệch chuẩn mẫu của 10 lượt hợp lệ sau warm-up. [Bản PDF](figures/time_vs_minsup.pdf)
 
-Ở các dataset sparse (thưa), hạ `minsup` có thể làm khối lượng xử lý bên trong tăng mạnh dù file kết quả còn nhỏ. Trên T10I4D100K, từ 1,25% xuống 0,3%, số item vượt ngưỡng tăng từ 309 lên 692 và số lượt đọc N-info tăng từ 19,55 lên 120,92 triệu. Khi có thêm item phổ biến, BMC-tree giữ nhiều item hơn và có thêm nhiều cặp để xét ở mức đầu. Với một tập cha có support cố định, hạ ngưỡng cũng cho phép mất thêm support trước khi dừng tỉa. Một ứng viên vẫn có thể tốn nhiều lượt đọc rồi bị loại, nên số tập xuất ra chỉ phản ánh một phần công việc. Đây là thành phần thứ hai và thứ ba ở Bảng 2: chi phí tăng theo số ứng viên và độ dài danh sách, không theo `|F|`. [Bộ đếm chẩn đoán](stats/benchmark_diagnostics.csv)
+Ở các dataset sparse (thưa), hạ `minsup` có thể làm khối lượng xử lý bên trong tăng mạnh dù file kết quả còn nhỏ. Trên T10I4D100K, từ 1,25% xuống 0,3%, số item vượt ngưỡng tăng từ 309 lên 692 và số lượt đọc N-info tăng từ 19,55 lên 120,92 triệu. Khi có thêm item phổ biến, BMC-tree giữ nhiều item hơn và có thêm nhiều cặp để xét ở mức đầu. Với một tập cha có support cố định, hạ ngưỡng cũng cho phép mất thêm support trước khi dừng tỉa. Một ứng viên vẫn có thể tốn nhiều lượt đọc rồi bị loại, nên số tập xuất ra chỉ phản ánh một phần công việc. Đây là thành phần thứ hai và thứ ba ở Bảng 2: chi phí tăng theo số ứng viên và độ dài danh sách, không theo `|F|`. [Bộ đếm chẩn đoán trên nhánh trực quan](https://github.com/eiwik1402/negFIN_FIM/blob/d4d7382/results/stats/benchmark_diagnostics.csv)
 
 ### Số frequent itemset
 

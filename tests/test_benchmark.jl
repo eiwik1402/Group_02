@@ -16,37 +16,11 @@ const MB = 2^20
 # Tiến trình con: thực hiện đúng một phép đo rồi in một dòng "RESULT,..."
 # ----------------------------------------------------------------------------
 
-"""
-Hoán vị ngẫu nhiên theo thuật toán `randperm!` của Julia 1.11 (Fisher–Yates, lấy mẫu loại bỏ 52 bit).
-Julia 1.12 đổi thuật toán của `randperm`, nên cùng seed cho hoán vị khác. Cố định thuật toán ở đây
-để dữ liệu lấy mẫu và dữ liệu tổng hợp giống nhau trên mọi phiên bản Julia.
-"""
-function stable_randperm(rng::MersenneTwister, n::Integer)
-    a = Vector{Int}(undef, n)
-    n == 0 && return a
-    a[1] = 1
-    mask = 3
-    for i in 2:n
-        j = 0
-        while true
-            x = rand(rng, Random.UInt52Raw()) & mask
-            if x <= i - 1
-                j = 1 + Int(x)
-                break
-            end
-        end
-        i != j && (a[i] = a[j])
-        a[j] = i
-        i == 1 + mask && (mask = 2mask + 1)
-    end
-    return a
-end
-
 """Lấy `fraction` số giao dịch. Các tỉ lệ dùng chung một hoán vị nên mẫu nhỏ nằm trong mẫu lớn."""
 function sample_db(db, fraction::Real)
     fraction >= 1 && return db
     k = max(1, round(Int, fraction * length(db)))
-    return db[sort!(stable_randperm(MersenneTwister(SAMPLE_SEED), length(db))[1:k])]
+    return db[sort!(randperm(MersenneTwister(SAMPLE_SEED), length(db))[1:k])]
 end
 
 pruning_only(db, minsup) = NegFIN.mine_negfin(db, minsup, nothing, NegFIN.NInfo[])

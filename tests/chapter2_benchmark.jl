@@ -26,81 +26,6 @@ function record_runs!(rows, config, variant, itemsets, times, peaks = fill(nothi
     flush(stdout)
 end
 
-# ----------------------------------------------------------------------------
-# Bộ đếm khối lượng công việc: số nút BMC-tree, số ứng viên, số ứng viên bị tỉa sớm
-# và số lượt đọc N-info trong vòng kiểm tra bitmap. Chạy đúng luồng của bản tối ưu,
-# chỉ thay buffer ứng viên bằng một kiểu có đếm (multiple dispatch).
-# ----------------------------------------------------------------------------
-
-mutable struct CountingBuffer
-    buffer::Vector{NegFIN.NInfo}
-    candidates::Int
-    pruned::Int
-    reads::Int
-end
-CountingBuffer() = CountingBuffer(NegFIN.NInfo[], 0, 0, 0)
-
-function NegFIN.candidate_loss(nodes, bit, present, max_loss, counter::CountingBuffer)
-    buffer = counter.buffer
-    empty!(buffer)
-    counter.candidates += 1
-    loss = 0
-    for ni in nodes
-        counter.reads += 1
-        ni.bitmap[bit] == present || continue
-        loss += ni.count
-        if loss > max_loss
-            counter.pruned += 1
-            break
-        end
-        push!(buffer, ni)
-    end
-    return buffer, loss
-end
-
-function bmc_node_count(db, minsup)
-    root, _, _ = NegFIN.construct_bmc_tree(db, min_support_count(length(db), minsup), Int[])
-    total, stack = 0, collect(values(root.children))
-    while !isempty(stack)
-        node = pop!(stack)
-        total += 1
-        append!(stack, values(node.children))
-    end
-    return total
-end
-
-"""Trung vị và tứ phân vị của từng loại thời gian nội bộ; để trống khi không đo."""
-function timing_columns(timings)
-    columns = Pair{Symbol,Any}[]
-    for name in (:julia_internal, :julia_mine, :spmf_internal)
-        values = get(timings, name, nothing)
-        push!(columns, Symbol(name, "_s") => values === nothing ? nothing : median(values))
-        push!(columns, Symbol(name, "_q1_s") => values === nothing ? nothing : quantile(values, 0.25))
-        push!(columns, Symbol(name, "_q3_s") => values === nothing ? nothing : quantile(values, 0.75))
-    end
-    return NamedTuple(columns)
-end
-
-"""
-Một dòng của `benchmark_diagnostics.csv`: bộ đếm khối lượng công việc của bản tối ưu và,
-với thực nghiệm minsup, thời gian nội bộ của Julia và SPMF.
-"""
-function record_work!(work, config, db, timings = (;))
-    counter = CountingBuffer()
-    itemsets = length(NegFIN.mine_negfin(db, config.minsup, Int[], counter))
-    push!(work, (; config.experiment, config.dataset, config.minsup, config.fraction,
-                 config.transactions, config.avg_length, itemsets,
-                 frequent_items = length(first(NegFIN.frequent_item_order(db,
-                     min_support_count(length(db), config.minsup)))),
-                 bmc_nodes = bmc_node_count(db, config.minsup),
-                 candidates = counter.candidates, pruned = counter.pruned, ninfo_reads = counter.reads,
-                 timing_columns(timings)...))
-    @printf("%-18s %-11s work       minsup=%-7g nodes=%-8d candidates=%-9d reads=%d\n",
-            config.experiment, config.dataset, config.minsup, last(work).bmc_nodes,
-            counter.candidates, counter.reads)
-    flush(stdout)
-end
-
 function peak_worker(variant, name, minsup)
     mine = variant == "basic" ? negfin_basic : negfin_optimized
     mine(CHAPTER2_WARMUP, 0.4)
@@ -132,19 +57,14 @@ function compare_peak!(rows, config, repeats)
     end
 end
 
-function measure_mining(db, minsup, repeats)
+function measure_mining!(rows, config, db, repeats)
     times = Float64[]
     itemsets = 0
     for _ in 1:repeats
         GC.gc()
-        elapsed = @elapsed itemsets = length(negfin_optimized(db, minsup))
+        elapsed = @elapsed itemsets = length(negfin_optimized(db, config.minsup))
         push!(times, elapsed)
     end
-    return itemsets, times
-end
-
-function measure_mining!(rows, config, db, repeats)
-    itemsets, times = measure_mining(db, config.minsup, repeats)
     record_runs!(rows, config, "optimized", itemsets, times)
 end
 
@@ -202,22 +122,17 @@ function chapter2(args)
         default_dir = joinpath(results, "partial", join(sort(unique(args)), "+"))
     end
     directory = abspath(get(ENV, "NEGFIN_BENCHMARK_DIR", default_dir))
-    rows, profiles, work = NamedTuple[], NamedTuple[], NamedTuple[]
+    rows, profiles = NamedTuple[], NamedTuple[]
     minsup_grid = String[]
     negfin_optimized(CHAPTER2_WARMUP, 0.4)
     for (name, minsups) in BENCH_MINSUPS
         keep(name) || continue
         input = dataset_path(name)
-        db = read_spmf(input)
-        profile = data_profile(name, db, input)
+        profile = data_profile(name, read_spmf(input), input)
         push!(profiles, profile)
         center = minsups[cld(length(minsups), 2)]
         for minsup in (smoke ? [center] : minsups)
             push!(minsup_grid, join((name, minsup, Int(minsup == center)), ','))
-            config = (; experiment = "minsup", dataset = name, minsup, fraction = 1.0,
-                      profile.transactions, profile.avg_length)
-            _, mine_times = measure_mining(db, minsup, repeats)
-            record_work!(work, config, db, (; julia_mine = mine_times))
         end
         config = (; experiment = "peak_memory", dataset = name, minsup = center, fraction = 1.0,
                   profile.transactions, profile.avg_length)
@@ -233,7 +148,6 @@ function chapter2(args)
             config = (; experiment = "scalability", dataset = scale_name, minsup = scale_minsup, fraction,
                       transactions = length(db), avg_length = mean(length, db))
             measure_mining!(rows, config, db, repeats)
-            record_work!(work, config, db)
         end
     end
 
@@ -241,12 +155,11 @@ function chapter2(args)
         for width in (smoke ? BENCH_LENGTHS[1:1] : BENCH_LENGTHS)
             # Giữ cùng hoán vị cho từng giao dịch ở tất cả chiều rộng.
             rng = MersenneTwister(SAMPLE_SEED)
-            db = [sort!(stable_randperm(rng, SYNTHETIC_ITEMS)[1:width]) for _ in 1:SYNTHETIC_TRANSACTIONS]
+            db = [sort!(randperm(rng, SYNTHETIC_ITEMS)[1:width]) for _ in 1:SYNTHETIC_TRANSACTIONS]
             config = (; experiment = "transaction_length", dataset = "synthetic",
                       minsup = SYNTHETIC_MINSUP, fraction = 1.0,
                       transactions = length(db), avg_length = Float64(width))
             measure_mining!(rows, config, db, repeats)
-            record_work!(work, config, db)
         end
     end
 
@@ -260,7 +173,6 @@ function chapter2(args)
         write_csv(joinpath(staging, "benchmark_runs.csv"), rows)
         write_csv(joinpath(staging, "benchmark.csv"), summarize_runs(rows))
         write_csv(joinpath(staging, "benchmark_datasets.csv"), profiles)
-        write_csv(joinpath(staging, "benchmark_diagnostics.csv"), work)
         write(joinpath(staging, "benchmark_correctness.csv"),
               "dataset,minsup,variant,spmf_itemsets,julia_itemsets,matched,wrong_support,missing,extra,precision,recall\n")
         write(joinpath(staging, "benchmark_environment.txt"), """

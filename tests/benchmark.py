@@ -9,7 +9,7 @@ import os
 from pathlib import Path
 import platform
 from shutil import which
-from statistics import mean, median, quantiles, stdev
+from statistics import mean, stdev
 import subprocess
 from tempfile import TemporaryDirectory
 
@@ -166,18 +166,11 @@ def measure_config(dataset, minsup, check_basic, index, directory, raw):
 
     summary = dict(dataset=dataset, minsup=minsup, minsup_count=threshold,
                    itemsets=itemsets, support_sha256=digest, warmup_pairs=warmup,
-                   measured_pairs=REPEATS, excluded_jit_pairs=attempts - REPEATS,
-                   diagnostics={})
+                   measured_pairs=REPEATS, excluded_jit_pairs=attempts - REPEATS)
     for name in ("julia", "spmf"):
         times = [pair[name]["elapsed_s"] for pair in accepted]
         summary[f"{name}_mean_s"] = mean(times)
         summary[f"{name}_sd_s"] = stdev(times)
-        q1, _, q3 = quantiles(times, n=4, method="inclusive")
-        summary["diagnostics"].update({
-            f"{name}_internal_s": median(times),
-            f"{name}_internal_q1_s": q1,
-            f"{name}_internal_q3_s": q3,
-        })
     return summary
 
 
@@ -220,26 +213,6 @@ def prepend_rows(path, new_rows):
         writer.writeheader()
         writer.writerows(new_rows)
         writer.writerows(old_rows)
-
-
-def write_diagnostics(path, summaries):
-    if not path.is_file():
-        return
-    by_config = {(row["dataset"], float(row["minsup"])): row for row in summaries}
-    with path.open(encoding="utf-8", newline="") as stream:
-        reader = csv.DictReader(stream)
-        fields = reader.fieldnames
-        rows = list(reader)
-    for row in rows:
-        if row["experiment"] == "minsup":
-            summary = by_config[row["dataset"], float(row["minsup"])]
-            if int(row["itemsets"]) != summary["itemsets"]:
-                raise ValueError(f"Số tập trong lượt chẩn đoán khác benchmark: {row['dataset']} @ {row['minsup']}")
-            row.update(summary["diagnostics"])
-    with path.open("w", encoding="utf-8", newline="") as stream:
-        writer = csv.DictWriter(stream, fields, lineterminator="\n")
-        writer.writeheader()
-        writer.writerows(rows)
 
 
 def write_results(stats, summaries, raw, checks):
@@ -300,7 +273,6 @@ def benchmark(stats, grid):
                 f"{result['excluded_jit_pairs']} cặp có JIT)", flush=True,
             )
     write_results(stats, summaries, raw, [check for _, _, check in grid])
-    write_diagnostics(stats / "benchmark_diagnostics.csv", summaries)
     with (stats / "benchmark_environment.txt").open("a", encoding="utf-8") as stream:
         stream.write("\nThời gian và correctness theo minsup\n")
         stream.write(environment(grid, started))
