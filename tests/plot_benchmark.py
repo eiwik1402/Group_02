@@ -31,13 +31,16 @@ def save(fig, directory, name):
     plt.close(fig)
 
 
-def plot_time(ax, rows, x_col, label, color, marker="o", x_scale=1):
+def plot_time(ax, rows, x_col, label, color, marker="o", x_scale=1, show_sd=False):
     x = [float(row[x_col]) * x_scale for row in rows]
     center = [float(row["time_s"]) for row in rows]
-    errors = [
-        [value - float(row["time_q1_s"]) for row, value in zip(rows, center)],
-        [float(row["time_q3_s"]) - value for row, value in zip(rows, center)],
-    ]
+    if show_sd:
+        errors = [float(row["time_sd_s"]) for row in rows]
+    else:
+        errors = [
+            [value - float(row["time_q1_s"]) for row, value in zip(rows, center)],
+            [float(row["time_q3_s"]) - value for row, value in zip(rows, center)],
+        ]
     ax.errorbar(x, center, yerr=errors, marker=marker, capsize=3, linewidth=1.6,
                 label=label, color=color)
 
@@ -56,9 +59,9 @@ def plot_minsup(groups, directory, metric):
         if metric == "time":
             spmf = sorted((row for row in rows if row["variant"] == "spmf"),
                           key=lambda row: float(row["minsup"]))
-            plot_time(ax, julia, "minsup", "Julia optimized", JULIA_COLOR, x_scale=100)
-            plot_time(ax, spmf, "minsup", "SPMF", SPMF_COLOR, marker="s", x_scale=100)
-            ylabel = "CLI runtime (s)"
+            plot_time(ax, julia, "minsup", "Julia optimized", JULIA_COLOR, x_scale=100, show_sd=True)
+            plot_time(ax, spmf, "minsup", "SPMF", SPMF_COLOR, marker="s", x_scale=100, show_sd=True)
+            ylabel = "Read + mine + write after warm-up (s)"
             ax.legend(frameon=False, fontsize=9)
         else:
             ax.plot(x, [int(row["itemsets"]) for row in julia], marker="o", color=JULIA_COLOR)

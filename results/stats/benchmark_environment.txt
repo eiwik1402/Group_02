@@ -1,13 +1,37 @@
+RAM đỉnh, scalability và độ dài giao dịch
 CPU: Apple M1
 RAM: 16.0 GiB
 Hệ điều hành: macOS 27.2.1 (Darwin 27.2.0 arm64)
 Julia: 1.11.4
 Số luồng Julia của tiến trình benchmark: 1
-Tiến trình Julia CLI và RAM đỉnh: 1 luồng
-Java CLI: -Xmx4g -XX:ActiveProcessorCount=1
+Tiến trình đo RAM đỉnh: 1 luồng
+Số lượt mỗi cấu hình: 5
+Seed lấy mẫu và tạo dữ liệu tổng hợp: 42
+
+Thời gian và correctness theo minsup
+Started: 2026-11-27T09:55:58+07:00
+Completed: 2026-11-27T10:07:37+07:00
+Commit: 21da05ed1aa06ecbad9fde9333a41a503d60b6c2
+OS: macOS-27.2.1-arm64-arm-64bit-Mach-O
+CPU: arm (8 logical CPUs)
+Python: 3.14.0
+julia version 1.11.4
 openjdk 25.0.5 2026-10-20 LTS
 OpenJDK Runtime Environment Temurin-25.0.5+8 (build 25.0.5+8-LTS)
 OpenJDK 64-Bit Server VM Temurin-25.0.5+8 (build 25.0.5+8-LTS, mixed mode, sharing)
-SHA-256 của SPMF: 4aa468384693b2016b457ea310a08cc24aa83abd42d3169ad65b9027778dfe6a
-Số lượt mỗi cấu hình: 5
-Seed lấy mẫu và tạo dữ liệu tổng hợp: 42
+Julia flags: --startup-file=no --threads=1
+Java flags: -Xmx4g -XX:ActiveProcessorCount=1
+One resident process per runtime per configuration. Sequential pairs alternate first runtime.
+Timed scope: read data, mine, and write/close output. Runtime GC and warm OS file cache.
+Warm-up: at least 8 pairs and 3 consecutive pairs without observed JIT.
+Measurement: arithmetic mean and sample SD over 10 accepted pairs per configuration.
+A pair is accepted when both compile-time counters report zero extra time in the timed call.
+Julia @timed compile_time and JVM CompilationMXBean, with millisecond JVM granularity.
+Full normalized itemset/support validation before and after measurement for each configuration.
+SHA-256:
+  4aa468384693b2016b457ea310a08cc24aa83abd42d3169ad65b9027778dfe6a  spmf/spmf.jar
+  a12ea887df58a396709430af5bf0a9a32d1f6eba8e7c13dd41f28b98572c5db2  data/benchmark/chess.txt
+  3bc1159b06baa231932810d1d58cbb958684be88b6daa8e3672f8d76c5f0eb98  data/benchmark/mushrooms.txt
+  417563fb5feb3711d4f761230ca78b76d100fe2ee0d3178fcc4fbb000d8d1c36  data/benchmark/retail.txt
+  fb2dd118ff822ff88d724e47d5a4cea6531c0bd6294397db4d36890c1450f1a7  data/benchmark/T10I4D100K.txt
+Các lượt theo minsup được đo trước khi hợp nhất định dạng CSV.
