@@ -33,14 +33,19 @@ def save(fig, directory, name):
 
 
 def plot_time(ax, rows, x_col, label, color, marker="o", x_scale=1, prefix="time"):
-    """Vẽ trung vị cột `<prefix>_s`, thanh sai số từ `<prefix>_q1_s` đến `<prefix>_q3_s`."""
+    """Vẽ trung bình ± độ lệch chuẩn hoặc trung vị với hai tứ phân vị."""
     x = [float(row[x_col]) * x_scale for row in rows]
     center = [float(row[f"{prefix}_s"]) for row in rows]
-    errors = [
-        [value - float(row[f"{prefix}_q1_s"]) for row, value in zip(rows, center)],
-        [float(row[f"{prefix}_q3_s"]) - value for row, value in zip(rows, center)],
-    ]
-    ax.errorbar(x, center, yerr=errors, marker=marker, capsize=3, linewidth=1.6,
+    lower, upper = [], []
+    for row, value in zip(rows, center):
+        sd = row.get(f"{prefix}_sd_s")
+        if sd:
+            lower.append(float(sd))
+            upper.append(float(sd))
+        else:
+            lower.append(value - float(row[f"{prefix}_q1_s"]))
+            upper.append(float(row[f"{prefix}_q3_s"]) - value)
+    ax.errorbar(x, center, yerr=[lower, upper], marker=marker, capsize=3, linewidth=1.6,
                 label=label, color=color)
 
 
@@ -60,7 +65,8 @@ def plot_minsup(groups, directory, metric):
                           key=lambda row: float(row["minsup"]))
             plot_time(ax, julia, "minsup", "Julia optimized", JULIA_COLOR, x_scale=100)
             plot_time(ax, spmf, "minsup", "SPMF", SPMF_COLOR, marker="s", x_scale=100)
-            ylabel = "CLI runtime (s)"
+            ylabel = ("Read + mine + write after warm-up (s)"
+                      if all(row.get("time_sd_s") for row in julia + spmf) else "Runtime (s)")
             ax.legend(frameon=False, fontsize=9)
         else:
             ax.plot(x, [int(row["itemsets"]) for row in julia], marker="o", color=JULIA_COLOR)

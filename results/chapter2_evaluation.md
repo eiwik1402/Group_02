@@ -14,13 +14,15 @@ Bốn bộ dữ liệu dùng để đối chiếu với SPMF và đo hiệu năn
 | T10I4D100K | 100.000 | 870 | 10,10 | 1,16% |
 | Accidents | 340.183 | 468 | 33,81 | 7,22% |
 
-Mật độ bằng số item trung bình mỗi giao dịch chia cho số item khác nhau. Số liệu chính thức đo trên Apple M1, RAM 16 GiB, Julia 1.11.4 với một luồng và Temurin Java 25.0.5. Mỗi cấu hình chạy 5 lượt. Biểu đồ thời gian thể hiện trung vị với thanh sai số từ tứ phân vị thứ nhất đến thứ ba. [Cấu hình máy và phiên bản](stats/benchmark_environment.txt) · [CSV tổng hợp](stats/benchmark.csv) · [CSV từng lượt](stats/benchmark_runs.csv)
+Mật độ bằng số item trung bình mỗi giao dịch chia cho số item khác nhau. Các phép đo chạy trên Apple M1, RAM 16 GiB, Julia 1.11.4 với một luồng và Temurin Java 25.0.5. Thời gian theo `minsup` dùng 10 lượt hợp lệ và báo trung bình số học cùng độ lệch chuẩn mẫu. Các thí nghiệm RAM đỉnh, scalability và độ dài giao dịch dùng 5 lượt mỗi cấu hình và báo trung vị cùng hai tứ phân vị. [Môi trường đo](stats/benchmark_environment.txt) · [CSV tổng hợp](stats/benchmark.csv) · [Số đo từng lượt](stats/benchmark_runs.csv)
 
-- **CLI runtime theo `minsup`.** Đo thời gian thực từ khi gọi CLI đến khi tiến trình kết thúc. Phạm vi gồm khởi động, biên dịch khi chạy, đọc dữ liệu, khai thác và ghi kết quả. Julia và SPMF chạy xen kẽ, đổi thứ tự giữa các lượt.
+- **Thời gian chạy theo `minsup`.** Mỗi cấu hình giữ một tiến trình Julia và một JVM sống qua nhiều lượt, luân phiên bên chạy trước. Mỗi lượt đo đọc dữ liệu, khai thác và ghi kết quả, với cơ chế GC mặc định. Sau ít nhất 8 cặp làm nóng và 3 cặp liên tiếp có bộ đếm JIT giữ nguyên, chương trình thu 10 cặp hợp lệ. Cặp hợp lệ có bộ đếm thời gian biên dịch giữ nguyên ở cả hai bên trong khoảng đo. Bộ đếm của JVM có độ phân giải mili giây. [Mã benchmark](../tests/benchmark.py)
 - **Peak memory.** Với mỗi lượt, khởi động tiến trình Julia riêng, chạy warm-up (làm nóng) trên dữ liệu nhỏ rồi nạp dữ liệu benchmark. Peak RSS là giá trị RSS (Resident Set Size, lượng bộ nhớ của tiến trình đang nằm trong RAM) cao nhất trong một lượt, bao gồm Julia và dữ liệu đã nạp. Biểu đồ dùng trung vị của 5 giá trị peak RSS. Bảng 5 ghi thêm giá trị cao nhất quan sát được.
 - **Scalability và average transaction length (độ dài giao dịch trung bình).** Chạy warm-up, chuẩn bị dữ liệu trong bộ nhớ và chỉ đo mining runtime (thời gian khai thác). Cả hai thí nghiệm dùng bản Julia tối ưu và seed 42.
 
 Để giải thích các đồ thị, một lượt chạy chẩn đoán trên cùng dữ liệu, cấu hình và seed đếm thêm số nút BMC-tree (bỏ nút gốc), số ứng viên được xét và số lượt đọc N-info trong vòng kiểm tra bitmap. Một N-info có thể được đọc ở nhiều ứng viên. Các bộ đếm mô tả khối lượng công việc bên trong negFIN. Số liệu thời gian và RSS trên đồ thị dùng các lượt đo trong CSV. [Dựng BMC-tree và liệt kê ứng viên](../src/algorithm/negfin.jl) · [Vòng duyệt N-info](../src/algorithm/negfin_optimized.jl)
+
+CSV chẩn đoán và biểu đồ thời gian nội bộ đã lưu lấy từ lần đo chẩn đoán trước. Khi chạy lại benchmark, biểu đồ này dùng trung vị và hai tứ phân vị của các cặp đo sau warm-up cho thời gian đọc, khai thác và ghi. Thời gian chỉ khai thác của Julia vẫn được đo riêng trên dữ liệu đã nạp.
 
 ## Phân tích độ phức tạp
 
@@ -44,30 +46,39 @@ Từ phân tích này có một hệ quả cần kiểm chứng: negFIN có lợ
 
 ## Correctness
 
-Sau các lượt đo của mỗi cấu hình, chương trình chuẩn hoá thứ tự item và đối chiếu từng cặp (frequent itemset, support count), tức mỗi tập phổ biến và số giao dịch chứa tập đó, trong đầu ra cuối của Julia và SPMF. Bản Julia tối ưu khớp 100% ở cả 20 cấu hình. Bản cơ bản cũng khớp 100% tại bốn ngưỡng dùng để đo peak memory. Mọi phép đối chiếu ghi nhận 0 tập thiếu, 0 tập thừa và 0 giá trị support sai. Vì các bản hoàn thành cùng công việc về đầu ra, có thể diễn giải chênh lệch thời gian và RAM như chênh lệch giữa các cài đặt trong những cấu hình đã kiểm chứng. [Bảng kiểm tra từng cấu hình](stats/benchmark_correctness.csv)
+Benchmark chuẩn hoá thứ tự item và đối chiếu từng cặp (frequent itemset, support count) sau khi làm nóng và sau khi đo. Julia tối ưu khớp 100% với SPMF ở cả 20 cấu hình. Julia cơ bản cũng khớp 100% tại bốn ngưỡng giữa. Số tập và ngưỡng support tuyệt đối được kiểm tra ở mỗi lượt. CSV tổng hợp ghi SHA-256 của kết quả sau chuẩn hoá. [Bảng đối chiếu](stats/benchmark_correctness.csv) · [CSV tổng hợp](stats/benchmark.csv)
 
-## Runtime và số frequent itemset theo minsup
+## Thời gian chạy và số frequent itemset theo minsup
 
-SPMF có trung vị CLI runtime thấp hơn ở 17/20 cấu hình, nhưng phần lớn khoảng cách là chi phí cố định chứ không phải thuật toán. Trên Chess ở 70%, CLI Julia mất 1,92 giây trong khi hàm khai thác sau warm-up chỉ mất 47 ms; khoảng 1,87 giây còn lại là khởi động Julia, biên dịch khi chạy (JIT) và I/O, gần như không đổi theo `minsup`. Cả lần gọi SPMF trên cùng cấu hình chỉ mất 0,23 giây. Vì vậy, để so sánh thuật toán, Bảng 3 xét **phần thời gian tăng thêm** khi hạ `minsup` từ đầu cao xuống đầu thấp của dải, vì chi phí cố định bị triệt tiêu trong hiệu số.
+### Thời gian chạy
 
-**Bảng 3. CLI runtime (giây, trung vị) ở hai đầu dải `minsup` và phần tăng thêm.**
+SPMF có trung bình thấp hơn ở **11/20 cấu hình**, còn Julia thấp hơn ở **9/20 cấu hình**. SPMF nhanh hơn ở cả năm ngưỡng Chess (1,33–4,18 lần), cả năm ngưỡng Mushroom (1,32–3,10 lần) và Retail tại 1%. Julia nhanh hơn ở cả năm ngưỡng T10I4D100K (1,73–2,03 lần) và ở bốn ngưỡng Retail từ 0,75% xuống 0,3%. Tại Retail 0,75%, hai trung bình là 253,0 và 258,1 ms. Chênh lệch nhỏ hơn độ lệch chuẩn của cả hai bên.
 
-| Dữ liệu | minsup cao → thấp | Julia | SPMF | Julia tăng thêm | SPMF tăng thêm |
-|---|---:|---:|---:|---:|---:|
-| Chess | 80% → 65% | 1,86 → 1,89 | 0,19 → 0,25 | +0,03 | +0,06 |
-| Mushroom | 40% → 15% | 1,78 → 1,88 | 0,20 → 0,27 | +0,10 | +0,07 |
-| Retail | 1% → 0,3% | 1,96 → 2,09 | 0,44 → 1,39 | **+0,13** | +0,95 |
-| T10I4D100K | 1,25% → 0,3% | 2,62 → 3,07 | 1,55 → 3,38 | **+0,45** | +1,83 |
+Trong 290 cặp đo sau warm-up, 90 cặp có ghi nhận thêm thời gian JIT và 200 cặp được dùng để tính trung bình. Nếu tính cả các cặp có JIT, bên có trung bình thấp hơn vẫn giống nhau ở từng cấu hình trong lần đo này.
 
-Trên hai bộ thưa, chi phí biên của Julia thấp hơn SPMF khoảng 4–7 lần. Đây là phần "duyệt danh sách N-info" ở Bảng 2, nơi bitmap-code và tỉa sớm phát huy tác dụng. Trên T10I4D100K, phần tăng của SPMF vượt qua chi phí cố định của Julia ở khoảng 0,5%, nên từ 0,5% trở xuống Julia nhanh hơn (ví dụ 3,06 so với 3,30 giây ở 0,4%). Trên Retail, khoảng cách thu hẹp từ 1,52 giây ở 1% còn 0,70 giây ở 0,3%; nếu xu hướng giữ nguyên, điểm giao sẽ nằm dưới dải đã đo. Trên Mushroom, Julia tăng nhanh hơn SPMF một chút (+0,10 so với +0,07 giây) khi đầu ra tăng từ 505 lên 99.071 tập: ở dữ liệu dày, chi phí chuyển sang khâu sinh và ghi đầu ra, nơi cài đặt Julia không có lợi thế. Các hiệu số dựa trên giả định chi phí cố định không đổi giữa hai ngưỡng; thành phần khởi động, JIT và I/O chưa được định thời riêng.
+**Bảng 3.** Thời gian đọc, khai thác và ghi ở ngưỡng giữa của mỗi bộ dữ liệu, tính bằng ms. Mỗi ô ghi trung bình ± độ lệch chuẩn mẫu của 10 lượt hợp lệ.
 
-Ở các dataset sparse (thưa), hạ `minsup` có thể làm khối lượng xử lý bên trong tăng mạnh dù file kết quả còn nhỏ. Trên T10I4D100K, từ 1,25% xuống 0,3%, số item vượt ngưỡng tăng từ 309 lên 692 và số lượt đọc N-info tăng từ 19,55 lên 120,92 triệu. Khi có thêm item phổ biến, BMC-tree giữ nhiều item hơn và có thêm nhiều cặp để xét ở mức đầu. Với một tập cha có support cố định, hạ ngưỡng cũng cho phép mất thêm support trước khi dừng tỉa. Một ứng viên vẫn có thể tốn nhiều lượt đọc rồi bị loại, nên số tập xuất ra chỉ phản ánh một phần công việc. Đây là thành phần thứ hai và thứ ba ở Bảng 2: chi phí tăng theo số ứng viên và độ dài danh sách, không theo `|F|`.
+| Dữ liệu | Minsup | Julia optimized (ms) | SPMF (ms) |
+|---|---:|---:|---:|
+| Chess | 70% | 61,0 ± 11,9 | 21,8 ± 3,5 |
+| Mushroom | 20% | 73,9 ± 13,8 | 28,7 ± 0,7 |
+| Retail | 0,5% | 291,5 ± 88,5 | 391,4 ± 73,7 |
+| T10I4D100K | 0,5% | 1.230,1 ± 85,8 | 2.131,5 ± 162,1 |
 
-Khối lượng công việc này giải thích vì sao thời gian SPMF trên T10I4D100K tăng nhanh ở đầu thấp, và vì sao lợi thế chi phí biên của Julia lộ rõ ở đúng vùng này. Lựa chọn cài đặt vì thế phụ thuộc vào bộ dữ liệu, ngưỡng và số lần gọi chương trình. [CSV tổng hợp](stats/benchmark.csv) · [Bài báo negFIN, mục 4–5](https://doi.org/10.1016/j.eswa.2018.03.041)
+Tái lập và vẽ lại bằng hai lệnh sau. File thống kê tổng hợp lưu trung bình và độ lệch chuẩn của từng phiên bản theo cấu hình. [CSV tổng hợp](stats/benchmark.csv) · [CSV từng lượt](stats/benchmark_runs.csv)
 
-![CLI runtime của Julia và SPMF theo minsup](figures/time_vs_minsup.png)
+```sh
+julia --startup-file=no --threads=1 --project=. tests/test_benchmark.jl
+python3 tests/plot_benchmark.py
+```
 
-**Hình 1.** CLI runtime theo `minsup` của Julia `optimized` và SPMF. Vạch đứng đi từ tứ phân vị thứ nhất đến thứ ba. [Bản PDF](figures/time_vs_minsup.pdf)
+![Thời gian đọc, khai thác và ghi sau warm-up theo minsup](figures/time_vs_minsup.png)
+
+**Hình 1.** Trung bình số học và độ lệch chuẩn mẫu của 10 lượt hợp lệ sau warm-up. [Bản PDF](figures/time_vs_minsup.pdf)
+
+Ở các dataset sparse (thưa), hạ `minsup` có thể làm khối lượng xử lý bên trong tăng mạnh dù file kết quả còn nhỏ. Trên T10I4D100K, từ 1,25% xuống 0,3%, số item vượt ngưỡng tăng từ 309 lên 692 và số lượt đọc N-info tăng từ 19,55 lên 120,92 triệu. Khi có thêm item phổ biến, BMC-tree giữ nhiều item hơn và có thêm nhiều cặp để xét ở mức đầu. Với một tập cha có support cố định, hạ ngưỡng cũng cho phép mất thêm support trước khi dừng tỉa. Một ứng viên vẫn có thể tốn nhiều lượt đọc rồi bị loại, nên số tập xuất ra chỉ phản ánh một phần công việc. Đây là thành phần thứ hai và thứ ba ở Bảng 2: chi phí tăng theo số ứng viên và độ dài danh sách, không theo `|F|`. [Bộ đếm chẩn đoán](stats/benchmark_diagnostics.csv)
+
+### Số frequent itemset
 
 Vì support của mỗi tập được xác định từ dữ liệu, hạ ngưỡng giữ lại mọi tập đã phổ biến và bổ sung các tập vừa vượt ngưỡng. Mức tăng phụ thuộc vào số item thường xuất hiện cùng nhau. Khi thêm một item mà support vẫn bằng support của tập cha, negFIN có thể sinh các tổ hợp chứa item đó thông qua cơ chế tương đương support (promotion). Nhiều item đồng xuất hiện thường xuyên vì thế có thể làm đầu ra tăng rất nhanh, kéo theo chi phí tạo, lưu và ghi các tập dài.
 
@@ -163,19 +174,17 @@ julia --startup-file=no --threads=1 --project=. tests/test_benchmark.jl --worker
 
 **Điểm mạnh.**
 - Đúng hoàn toàn: khớp 100% từng tập và support với SPMF ở 20 cấu hình của chương này và 7 bộ dữ liệu của Chương 1.
-- Chi phí biên khi hạ `minsup` trên dữ liệu thưa thấp hơn SPMF 4–7 lần (Bảng 3), nên Julia nhanh hơn trên T10I4D100K từ 0,5% trở xuống.
-- Thời gian khai thác thực trên dữ liệu dày rất nhỏ (47 ms trên Chess 70%), và thời gian tăng gần tuyến tính theo số giao dịch (Hình 4).
+- Sau warm-up, Julia đọc, khai thác và ghi nhanh hơn SPMF ở cả năm ngưỡng T10I4D100K và bốn ngưỡng Retail (Hình 1).
+- Trên Accidents ở ngưỡng 60%, thời gian khai thác tăng gần tuyến tính theo số giao dịch trong dải khảo sát (Hình 4).
 - Bản `compact` giảm thêm RAM và thời gian, rõ nhất trên dữ liệu thưa (Bảng 6).
 
 **Điểm yếu.**
-- Chi phí cố định khoảng 1,8 giây mỗi lần gọi CLI do khởi động Julia và JIT, khiến Julia chậm hơn ở 17/20 cấu hình khi chỉ gọi một lần.
 - RAM nền khoảng 270 MiB của runtime Julia, lớn hơn phần RAM thực sự dùng cho khai thác trên các bộ nhỏ.
-- Trên dữ liệu dày nhiều đầu ra, chi phí sinh và ghi tập tăng nhanh hơn SPMF (Mushroom: +0,10 so với +0,07 giây).
+- Sau warm-up, tổng thời gian đọc, khai thác và ghi của Julia cao hơn SPMF ở cả mười cấu hình Chess và Mushroom.
 - Nhạy với độ dài danh sách N-info: giao dịch dài và ít tiền tố chung làm thời gian tăng mạnh dù không có đầu ra (độ dài 25).
 - Chỉ chạy một luồng.
 
 ## Hướng tối ưu tiếp theo
 
-1. **Giảm chi phí cố định khi gọi CLI.** Biên dịch trước chương trình thành sysimage hoặc ứng dụng độc lập bằng PackageCompiler.jl, kèm một precompile workload chạy `main.jl` trên dữ liệu toy. Công cụ này chỉ phục vụ biên dịch, không phải thư viện FIM. Mục tiêu là đưa CLI trên Chess từ khoảng 1,9 giây về gần thời gian khai thác cộng I/O; kiểm chứng bằng cách chạy lại Hình 1 và so phần chi phí cố định.
-2. **Song song hoá theo nhánh mức 1.** Cây con của mỗi item mức 1 chỉ đọc Nodeset dùng chung, nên các nhánh độc lập với nhau. Có thể giao mỗi nhánh cho một tác vụ `Threads.@spawn` với buffer riêng cho mỗi luồng rồi gộp kết quả. Kích thước các nhánh chênh lệch nhiều, nên cần lập lịch nhánh nặng trước để tránh mất cân bằng. Thực nghiệm phù hợp là T10I4D100K ở 0,3% và dữ liệu tổng hợp độ dài 25, nơi phần duyệt N-info chiếm ưu thế.
-3. **Sắp N-info theo count giảm dần.** Tổng count không phụ thuộc thứ tự cộng nên kết quả không đổi, nhưng duyệt các N-info có count lớn trước giúp tổng vượt `support(P) − minsup_count` sớm hơn, tức tỉa sớm kích hoạt sau ít lượt đọc hơn. NegNodeset ở mức sâu là dãy con của danh sách nguồn nên giữ nguyên thứ tự; chỉ cần sắp một lần mỗi Nodeset sau khi dựng. Đo bằng bộ đếm lượt đọc N-info trên Retail và T10I4D100K.
+1. **Song song hoá theo nhánh mức 1.** Cây con của mỗi item mức 1 chỉ đọc Nodeset dùng chung, nên các nhánh độc lập với nhau. Có thể giao mỗi nhánh cho một tác vụ `Threads.@spawn` với buffer riêng cho mỗi luồng rồi gộp kết quả. Kích thước các nhánh chênh lệch nhiều, nên cần lập lịch nhánh nặng trước để tránh mất cân bằng. Thực nghiệm phù hợp là T10I4D100K ở 0,3% và dữ liệu tổng hợp độ dài 25, nơi phần duyệt N-info chiếm ưu thế.
+2. **Sắp N-info theo count giảm dần.** Tổng count không phụ thuộc thứ tự cộng nên kết quả không đổi, nhưng duyệt các N-info có count lớn trước giúp tổng vượt `support(P) − minsup_count` sớm hơn, tức tỉa sớm kích hoạt sau ít lượt đọc hơn. NegNodeset ở mức sâu là dãy con của danh sách nguồn nên giữ nguyên thứ tự; chỉ cần sắp một lần mỗi Nodeset sau khi dựng. Đo bằng bộ đếm lượt đọc N-info trên Retail và T10I4D100K.

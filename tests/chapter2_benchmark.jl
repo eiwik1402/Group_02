@@ -3,9 +3,7 @@ using SHA
 
 const CHAPTER2_REPEAT = 5
 const CHAPTER2_JULIA = `$(Base.julia_cmd()) --startup-file=no --threads=1 --project=$ROOT`
-const CHAPTER2_JAVA = get(ENV, "JAVA", "java")
-const CHAPTER2_JAR = joinpath(ROOT, "spmf", "spmf.jar")
-const CHAPTER2_MAIN = joinpath(ROOT, "main.jl")
+const CHAPTER2_PYTHON = get(ENV, "PYTHON", "python3")
 const CHAPTER2_WARMUP = [[1, 2, 3], [1, 2], [1, 3], [2, 3], [3]]
 
 function write_csv(path, rows)
@@ -17,103 +15,15 @@ function write_csv(path, rows)
     end
 end
 
-function record_output(reference, output, config, variant)
-    wrong_support = count(k -> haskey(output, k) && output[k] != reference[k], keys(reference))
-    missing = count(k -> !haskey(output, k), keys(reference))
-    extra = count(k -> !haskey(reference, k), keys(output))
-    matched = length(reference) - missing - wrong_support
-    precision = isempty(output) ? 1.0 : matched / length(output)
-    recall = isempty(reference) ? 1.0 : matched / length(reference)
-    return (; config.dataset, config.minsup, variant, spmf_itemsets = length(reference),
-            julia_itemsets = length(output), matched, wrong_support,
-            missing, extra, precision, recall)
-end
-
 function record_runs!(rows, config, variant, itemsets, times, peaks = fill(nothing, length(times)))
     for (i, (elapsed, peak)) in enumerate(zip(times, peaks))
-        push!(rows, (; config..., variant, run = i, itemsets, time_s = elapsed, peak_rss_mib = peak))
+        push!(rows, (; config..., variant, run = i, itemsets, time_s = elapsed, peak_rss_mib = peak,
+                     phase = "measure", order = nothing, used = 1, compile_s = nothing,
+                     gc_s = nothing, minsup_count = nothing))
     end
     @printf("%-18s %-11s %-10s minsup=%-7g N=%-7d itemsets=%-7d %.3f s\n",
             config.experiment, config.dataset, variant, config.minsup, config.transactions, itemsets, median(times))
     flush(stdout)
-end
-
-function checked_output(path)
-    result = read_spmf_output(path)
-    entries = count(line -> !NegFIN.is_skipped_line(strip(line)), eachline(path))
-    length(result) == entries || error("Kết quả có tập lặp: $path")
-    return result
-end
-
-function compare_cli!(rows, correctness, dir, config, repeats, check_basic)
-    input = relpath(dataset_path(config.dataset), ROOT)
-    julia_out = joinpath(dir, "julia.txt")
-    spmf_out = joinpath(dir, "spmf.txt")
-    julia_cmd = Cmd(`$CHAPTER2_JULIA $CHAPTER2_MAIN --optimized $input $julia_out $(config.minsup)`; dir = ROOT)
-    spmf_cmd = Cmd(`$CHAPTER2_JAVA -Xmx4g -XX:ActiveProcessorCount=1 -jar $CHAPTER2_JAR run NegFIN $input $spmf_out $(config.minsup)`; dir = ROOT)
-    commands = (julia_cmd, spmf_cmd)
-    outputs = (julia_out, spmf_out)
-    times = (Float64[], Float64[])
-    spmf_internal = Float64[]
-    # Luân phiên thứ tự giữa hai chương trình. Mỗi lượt khởi động một tiến trình.
-    for i in 1:repeats
-        for index in (isodd(i) ? (1, 2) : (2, 1))
-            rm(outputs[index]; force = true)
-            log = IOBuffer()
-            elapsed = @elapsed run(pipeline(commands[index]; stdout = log))
-            isfile(outputs[index]) || error("Thiếu kết quả từ $(commands[index])")
-            push!(times[index], elapsed)
-            index == 2 && push!(spmf_internal, spmf_total_time(String(take!(log))))
-        end
-    end
-    reference = checked_output(spmf_out)
-    optimized = checked_output(julia_out)
-    push!(correctness, record_output(reference, optimized, config, "optimized"))
-    if check_basic
-        raw = negfin_basic(read_spmf(dataset_path(config.dataset)), config.minsup)
-        basic = to_dict(raw)
-        length(raw) == length(basic) || error("Bản cơ bản sinh tập lặp trên $(config.dataset)")
-        push!(correctness, record_output(reference, basic, config, "basic"))
-    end
-    record_runs!(rows, config, "optimized", length(optimized), times[1])
-    record_runs!(rows, config, "spmf", length(reference), times[2])
-    return measure_internal(config, dir, repeats, length(reference), spmf_internal)
-end
-
-"""
-Thời gian nội bộ, không gồm khởi động JVM/Julia và JIT.
-SPMF tự đo từ lúc đọc file tới lúc ghi xong (`spmf_internal`, lấy từ các lượt CLI),
-nên `julia_internal` cũng gồm đọc + khai thác + ghi; `julia_mine` chỉ gồm hàm khai thác.
-"""
-function measure_internal(config, dir, repeats, spmf_itemsets, spmf_internal)
-    julia_out = joinpath(dir, "julia_internal.txt")
-    full, mine_only = Float64[], Float64[]
-    itemsets = 0
-    for _ in 1:repeats
-        GC.gc()
-        push!(full, @elapsed begin
-            db = read_spmf(dataset_path(config.dataset))
-            res = negfin_optimized(db, config.minsup)
-            write_spmf(julia_out, res)
-            itemsets = length(res)
-        end)
-        db = read_spmf(dataset_path(config.dataset))
-        GC.gc()
-        push!(mine_only, @elapsed negfin_optimized(db, config.minsup))
-    end
-    itemsets == spmf_itemsets || error("Số tập lệch SPMF trên $(config.dataset) minsup=$(config.minsup)")
-    @printf("%-18s %-11s internal   minsup=%-7g julia=%.3f s  mine=%.3f s  spmf=%.3f s
-",
-            config.experiment, config.dataset, config.minsup,
-            median(full), median(mine_only), median(spmf_internal))
-    return (; julia_internal = full, julia_mine = mine_only, spmf_internal)
-end
-
-"""Đọc dòng "Total time ~ ... ms" mà SPMF in ra sau khi chạy, đổi sang giây."""
-function spmf_total_time(log::AbstractString)
-    m = match(r"Total time\s*~?\s*:?\s*([0-9]+(?:\.[0-9]+)?)\s*ms"i, log)
-    m === nothing && error("Không tìm thấy \"Total time\" trong đầu ra SPMF:\n$log")
-    return parse(Float64, m[1]) / 1000
 end
 
 # ----------------------------------------------------------------------------
@@ -163,7 +73,7 @@ end
 function timing_columns(timings)
     columns = Pair{Symbol,Any}[]
     for name in (:julia_internal, :julia_mine, :spmf_internal)
-        values = timings === nothing ? nothing : timings[name]
+        values = get(timings, name, nothing)
         push!(columns, Symbol(name, "_s") => values === nothing ? nothing : median(values))
         push!(columns, Symbol(name, "_q1_s") => values === nothing ? nothing : quantile(values, 0.25))
         push!(columns, Symbol(name, "_q3_s") => values === nothing ? nothing : quantile(values, 0.75))
@@ -175,7 +85,7 @@ end
 Một dòng của `benchmark_diagnostics.csv`: bộ đếm khối lượng công việc của bản tối ưu và,
 với thực nghiệm minsup, thời gian nội bộ của Julia và SPMF.
 """
-function record_work!(work, config, db, timings = nothing)
+function record_work!(work, config, db, timings = (;))
     counter = CountingBuffer()
     itemsets = length(NegFIN.mine_negfin(db, config.minsup, Int[], counter))
     push!(work, (; config.experiment, config.dataset, config.minsup, config.fraction,
@@ -222,14 +132,19 @@ function compare_peak!(rows, config, repeats)
     end
 end
 
-function measure_mining!(rows, config, db, repeats)
+function measure_mining(db, minsup, repeats)
     times = Float64[]
     itemsets = 0
     for _ in 1:repeats
         GC.gc()
-        elapsed = @elapsed itemsets = length(negfin_optimized(db, config.minsup))
+        elapsed = @elapsed itemsets = length(negfin_optimized(db, minsup))
         push!(times, elapsed)
     end
+    return itemsets, times
+end
+
+function measure_mining!(rows, config, db, repeats)
+    itemsets, times = measure_mining(db, config.minsup, repeats)
     record_runs!(rows, config, "optimized", itemsets, times)
 end
 
@@ -264,7 +179,9 @@ function summarize_runs(rows)
         return (; row.experiment, row.dataset, row.minsup, row.fraction, row.transactions, row.avg_length,
                 row.variant, row.itemsets, repetitions = length(runs), time_s = median(times),
                 time_q1_s = quantile(times, 0.25), time_q3_s = quantile(times, 0.75),
-                peak_rss_mib = peak, max_rss_mib = peak_max)
+                peak_rss_mib = peak, max_rss_mib = peak_max, time_statistic = "median", time_sd_s = nothing,
+                minsup_count = nothing, support_sha256 = nothing, warmup_pairs = nothing,
+                excluded_jit_pairs = nothing)
     end
 end
 
@@ -285,37 +202,26 @@ function chapter2(args)
         default_dir = joinpath(results, "partial", join(sort(unique(args)), "+"))
     end
     directory = abspath(get(ENV, "NEGFIN_BENCHMARK_DIR", default_dir))
-    uses_spmf = any(keep(name) for (name, _) in BENCH_MINSUPS)
-    java_version = "Java/SPMF: không dùng trong lần chạy này"
-    spmf_sha = "không áp dụng"
-    if uses_spmf
-        java_version = strip(read(`$CHAPTER2_JAVA --version`, String))
-        matched_version = match(r"^\S+\s+(\d+)", java_version)
-        matched_version !== nothing && parse(Int, matched_version[1]) >= 25 ||
-            error("Cần Java 25 trở lên để chạy SPMF. Có thể chỉ định đường dẫn qua biến JAVA.")
-        spmf_sha = open(io -> bytes2hex(sha256(io)), CHAPTER2_JAR)
-    end
-
-    rows, correctness, profiles, work = NamedTuple[], NamedTuple[], NamedTuple[], NamedTuple[]
+    rows, profiles, work = NamedTuple[], NamedTuple[], NamedTuple[]
+    minsup_grid = String[]
     negfin_optimized(CHAPTER2_WARMUP, 0.4)
-    mktempdir() do dir
-        for (name, minsups) in BENCH_MINSUPS
-            keep(name) || continue
-            input = dataset_path(name)
-            db = read_spmf(input)
-            profile = data_profile(name, db, input)
-            push!(profiles, profile)
-            center = minsups[cld(length(minsups), 2)]
-            for minsup in (smoke ? [center] : minsups)
-                config = (; experiment = "minsup", dataset = name, minsup, fraction = 1.0,
-                          profile.transactions, profile.avg_length)
-                timings = compare_cli!(rows, correctness, dir, config, repeats, minsup == center)
-                record_work!(work, config, db, timings)
-            end
-            config = (; experiment = "peak_memory", dataset = name, minsup = center, fraction = 1.0,
+    for (name, minsups) in BENCH_MINSUPS
+        keep(name) || continue
+        input = dataset_path(name)
+        db = read_spmf(input)
+        profile = data_profile(name, db, input)
+        push!(profiles, profile)
+        center = minsups[cld(length(minsups), 2)]
+        for minsup in (smoke ? [center] : minsups)
+            push!(minsup_grid, join((name, minsup, Int(minsup == center)), ','))
+            config = (; experiment = "minsup", dataset = name, minsup, fraction = 1.0,
                       profile.transactions, profile.avg_length)
-            compare_peak!(rows, config, repeats)
+            _, mine_times = measure_mining(db, minsup, repeats)
+            record_work!(work, config, db, (; julia_mine = mine_times))
         end
+        config = (; experiment = "peak_memory", dataset = name, minsup = center, fraction = 1.0,
+                  profile.transactions, profile.avg_length)
+        compare_peak!(rows, config, repeats)
     end
 
     if keep(scale_name)
@@ -344,35 +250,40 @@ function chapter2(args)
         end
     end
 
-    stats_dir = mkpath(joinpath(directory, "stats"))
-    write_csv(joinpath(stats_dir, "benchmark_runs.csv"), rows)
-    write_csv(joinpath(stats_dir, "benchmark.csv"), summarize_runs(rows))
-    write_csv(joinpath(stats_dir, "benchmark_datasets.csv"), profiles)
-    isempty(work) || write_csv(joinpath(stats_dir, "benchmark_diagnostics.csv"), work)
-    if !isempty(correctness)
-        write_csv(joinpath(stats_dir, "benchmark_correctness.csv"), correctness)
-    end
     cpu = first(Sys.cpu_info()).model
     host_os = Sys.iswindows() ? string(Sys.KERNEL, " ", Sys.ARCH) : readchomp(`uname -srm`)
     if Sys.isapple()
         host_os = "macOS " * readchomp(`sw_vers -productVersion`) * " (" * host_os * ")"
     end
-    write(joinpath(stats_dir, "benchmark_environment.txt"), """
-        CPU: $cpu
-        RAM: $(round(Sys.total_memory() / 2^30; digits = 2)) GiB
-        Hệ điều hành: $host_os
-        Julia: $VERSION
-        Số luồng Julia của tiến trình benchmark: $(Threads.nthreads())
-        Tiến trình Julia CLI và RAM đỉnh: 1 luồng
-        Java CLI: -Xmx4g -XX:ActiveProcessorCount=1
-        $java_version
-        SHA-256 của SPMF: $spmf_sha
-        Số lượt mỗi cấu hình: $repeats
-        Seed lấy mẫu và tạo dữ liệu tổng hợp: $SAMPLE_SEED
-        """)
+    stats_dir = mkpath(joinpath(directory, "stats"))
+    mktempdir(stats_dir) do staging
+        write_csv(joinpath(staging, "benchmark_runs.csv"), rows)
+        write_csv(joinpath(staging, "benchmark.csv"), summarize_runs(rows))
+        write_csv(joinpath(staging, "benchmark_datasets.csv"), profiles)
+        write_csv(joinpath(staging, "benchmark_diagnostics.csv"), work)
+        write(joinpath(staging, "benchmark_correctness.csv"),
+              "dataset,minsup,variant,spmf_itemsets,julia_itemsets,matched,wrong_support,missing,extra,precision,recall\n")
+        write(joinpath(staging, "benchmark_environment.txt"), """
+            RAM đỉnh, scalability và độ dài giao dịch
+            CPU: $cpu
+            RAM: $(round(Sys.total_memory() / 2^30; digits = 2)) GiB
+            Hệ điều hành: $host_os
+            Julia: $VERSION
+            Số luồng Julia của tiến trình benchmark: $(Threads.nthreads())
+            Tiến trình đo RAM đỉnh: 1 luồng
+            Số lượt mỗi cấu hình: $repeats
+            Seed lấy mẫu và tạo dữ liệu tổng hợp: $SAMPLE_SEED
+            """)
+        if !isempty(minsup_grid)
+            script = joinpath(@__DIR__, "benchmark.py")
+            julia = joinpath(Sys.BINDIR, Base.julia_exename())
+            run(addenv(`$CHAPTER2_PYTHON $script $staging $minsup_grid`, "JULIA" => julia))
+        end
+        for path in readdir(staging; join = true)
+            mv(path, joinpath(stats_dir, basename(path)); force = true)
+        end
+    end
     println("Đã ghi kết quả vào ", stats_dir)
-    mismatches = filter(row -> row.missing + row.extra + row.wrong_support != 0, correctness)
-    isempty(mismatches) || error("Có $(length(mismatches)) cấu hình lệch SPMF. Xem benchmark_correctness.csv.")
 end
 
 chapter2(ARGS)
