@@ -78,4 +78,10 @@ The report and Python code for Application 2 are in two notebooks, one per runti
 - **Local.** Install Julia 1.9 or later on `PATH` and install `opencv-python-headless`, `scikit-learn`, `numpy`, `pandas` and `matplotlib`. Extract the `raw/` folder from Kaggle into `data/dataset_application_2/raw/`, then open the notebook from the project checkout with a Python 3 kernel. Preprocessing results are written to `data/dataset_application_2/processed/`. [Local notebook](notebooks/application_2_local.ipynb)
 - **Google Colab.** Use a Python 3 runtime and choose **Run all**. The notebook clones the Julia code from the `main` branch, installs Julia if needed, then downloads the data ZIP from Kaggle and extracts it. If the automatic download fails, the notebook lets you upload the ZIP manually. If you already have the ZIP or the `raw/` folder, set `NEGFIN_UD2_INPUT` to its path. [Colab notebook](notebooks/application_2_colab.ipynb) · [Open on Google Colab](https://colab.research.google.com/github/eiwik1402/negFIN_FIM/blob/main/notebooks/application_2_colab.ipynb)
 
-[Original negFIN paper](docs/references/NEGFINarticle_reference.pdf)
+## Quick links
+
+- **Demo:** [Open in Colab](https://colab.research.google.com/github/eiwik1402/negFIN_FIM/blob/main/notebooks/demo.ipynb)
+- **Application 1 · Market basket analysis:** [Open in Colab](https://colab.research.google.com/github/eiwik1402/negFIN_FIM/blob/main/notebooks/application_1_colab.ipynb)
+- **Application 2 · Visual pattern mining:** [Open in Colab](https://colab.research.google.com/github/eiwik1402/negFIN_FIM/blob/main/notebooks/application_2_colab.ipynb)
+- **Report:** [docs/Report.pdf](docs/Report.pdf)
+- **Original negFIN paper:** [docs/references/NEGFINarticle_reference.pdf](docs/references/NEGFINarticle_reference.pdf)
