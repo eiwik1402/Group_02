@@ -189,7 +189,8 @@ function chapter2(args)
         if !isempty(minsup_grid)
             script = joinpath(@__DIR__, "benchmark.py")
             julia = joinpath(Sys.BINDIR, Base.julia_exename())
-            run(addenv(`$CHAPTER2_PYTHON $script $staging $minsup_grid`, "JULIA" => julia))
+            options = smoke ? ["--smoke"] : String[]
+            run(addenv(`$CHAPTER2_PYTHON $script $options $staging $minsup_grid`, "JULIA" => julia))
         end
         for path in readdir(staging; join = true)
             mv(path, joinpath(stats_dir, basename(path)); force = true)

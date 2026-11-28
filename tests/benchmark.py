@@ -100,7 +100,7 @@ def verify_output(paths, expected_count):
     return digest.hexdigest()
 
 
-def measure_config(dataset, minsup, check_basic, index, directory, raw):
+def measure_config(dataset, minsup, check_basic, index, directory, raw, *, smoke=False):
     source = ROOT / "data" / "benchmark" / f"{dataset}.txt"
     outputs = {name: directory / f"{name}.txt" for name in ("julia", "spmf")}
     commands = {
@@ -129,15 +129,19 @@ def measure_config(dataset, minsup, check_basic, index, directory, raw):
             quiet = all(row["compile_s"] == 0 for row in measurements.values())
             for position, (name, row) in enumerate(measurements.items(), 1):
                 raw.append(dict(dataset=dataset, minsup=minsup, phase=phase, pair=pair,
-                                order=position, variant=name, used=int(phase == "measure" and quiet),
+                                order=position, variant=name, used=int(phase == "measure" and (quiet or smoke)),
                                 **row))
             return quiet, measurements
+
+        min_warmup = 1 if smoke else MIN_WARMUP
+        required_streak = 0 if smoke else QUIET_STREAK
+        repeats = 1 if smoke else REPEATS
 
         quiet_streak = 0
         for warmup in range(1, MAX_PAIRS_PER_PHASE + 1):
             quiet, _ = sample("warmup")
             quiet_streak = quiet_streak + 1 if quiet else 0
-            if warmup >= MIN_WARMUP and quiet_streak >= QUIET_STREAK:
+            if warmup >= min_warmup and quiet_streak >= required_streak:
                 break
         else:
             raise RuntimeError(f"Chưa ổn định bộ đếm JIT trên {dataset} @ {minsup}")
@@ -146,9 +150,9 @@ def measure_config(dataset, minsup, check_basic, index, directory, raw):
         accepted = []
         for attempts in range(1, MAX_PAIRS_PER_PHASE + 1):
             quiet, measurements = sample("measure")
-            if quiet:
+            if quiet or smoke:
                 accepted.append(measurements)
-            if len(accepted) == REPEATS:
+            if len(accepted) == repeats:
                 break
         else:
             raise RuntimeError(f"Chỉ thu được {len(accepted)} cặp hợp lệ trên {dataset} @ {minsup}")
@@ -166,19 +170,27 @@ def measure_config(dataset, minsup, check_basic, index, directory, raw):
 
     summary = dict(dataset=dataset, minsup=minsup, minsup_count=threshold,
                    itemsets=itemsets, support_sha256=digest, warmup_pairs=warmup,
-                   measured_pairs=REPEATS, excluded_jit_pairs=attempts - REPEATS)
+                   measured_pairs=repeats, excluded_jit_pairs=attempts - repeats)
     for name in ("julia", "spmf"):
         times = [pair[name]["elapsed_s"] for pair in accepted]
         summary[f"{name}_mean_s"] = mean(times)
-        summary[f"{name}_sd_s"] = stdev(times)
+        summary[f"{name}_sd_s"] = stdev(times) if len(times) > 1 else None
     return summary
 
 
-def environment(grid, started):
+def environment(grid, started, *, smoke=False):
     input_paths = [ROOT / "data" / "benchmark" / f"{name}.txt" for name in dict.fromkeys(n for n, _, _ in grid)]
     source_paths = [Path(__file__).resolve(), ROOT / "tests/configs.jl",
                     WORKERS / "julia_worker.jl", WORKERS / "SpmfBenchmark.java"]
     paths = [JAR, *input_paths, *source_paths]
+    protocol = (
+        ["Smoke test: one warm-up pair and one measured pair. JIT may be included."]
+        if smoke else [
+            f"Warm-up: at least {MIN_WARMUP} pairs and {QUIET_STREAK} consecutive pairs without observed JIT.",
+            f"Measurement: arithmetic mean and sample SD over {REPEATS} accepted pairs per configuration.",
+            "A pair is accepted when both compile-time counters report zero extra time in the timed call.",
+        ]
+    )
     return "\n".join([
         f"Started: {started}",
         f"Completed: {datetime.now().astimezone().isoformat(timespec='seconds')}",
@@ -192,9 +204,7 @@ def environment(grid, started):
         f"Java flags: {' '.join(JAVA[1:])}",
         "One resident process per runtime per configuration. Sequential pairs alternate first runtime.",
         "Timed scope: read data, mine, and write/close output. Runtime GC and warm OS file cache.",
-        f"Warm-up: at least {MIN_WARMUP} pairs and {QUIET_STREAK} consecutive pairs without observed JIT.",
-        f"Measurement: arithmetic mean and sample SD over {REPEATS} accepted pairs per configuration.",
-        "A pair is accepted when both compile-time counters report zero extra time in the timed call.",
+        *protocol,
         "Julia @timed compile_time and JVM CompilationMXBean, with millisecond JVM granularity.",
         "Full normalized itemset/support validation before and after measurement for each configuration.",
         "SHA-256:",
@@ -256,7 +266,7 @@ def write_results(stats, summaries, raw, checks):
                 ))
 
 
-def benchmark(stats, grid):
+def benchmark(stats, grid, *, smoke=False):
     started = datetime.now().astimezone().isoformat(timespec="seconds")
     summaries, raw = [], []
     with TemporaryDirectory(prefix="workers-", dir=stats) as temporary:
@@ -265,27 +275,30 @@ def benchmark(stats, grid):
                        cwd=ROOT, check=True)
         for index, (name, minsup, check_basic) in enumerate(grid, 1):
             print(f"[{index}/{len(grid)}] {name} @ {minsup}", flush=True)
-            result = measure_config(name, minsup, check_basic, index, work, raw)
+            result = measure_config(name, minsup, check_basic, index, work, raw, smoke=smoke)
             summaries.append(result)
+            detail = ("phép đo có thể gồm JIT" if smoke else
+                      f"{result['excluded_jit_pairs']} cặp bị loại do JIT")
             print(
                 f"  Julia {result['julia_mean_s']:.4f} s, SPMF {result['spmf_mean_s']:.4f} s "
-                f"({result['itemsets']} tập, {result['warmup_pairs']} cặp làm nóng, "
-                f"{result['excluded_jit_pairs']} cặp có JIT)", flush=True,
+                f"({result['itemsets']} tập, {result['warmup_pairs']} cặp làm nóng, {detail})",
+                flush=True,
             )
     write_results(stats, summaries, raw, [check for _, _, check in grid])
     with (stats / "benchmark_environment.txt").open("a", encoding="utf-8") as stream:
         stream.write("\nThời gian và correctness theo minsup\n")
-        stream.write(environment(grid, started))
+        stream.write(environment(grid, started, smoke=smoke))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--smoke", action="store_true", help="Chạy một cặp warm-up và một cặp đo")
     parser.add_argument("stats", type=Path)
     parser.add_argument("config", nargs="+", help="dataset,minsup,check_basic")
     args = parser.parse_args()
     grid = [(name, minsup, check == "1") for name, minsup, check in
             (config.split(",") for config in args.config)]
-    benchmark(args.stats, grid)
+    benchmark(args.stats, grid, smoke=args.smoke)
 
 
 if __name__ == "__main__":

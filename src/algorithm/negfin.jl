@@ -185,5 +185,5 @@ function mine_negfin(db::AbstractVector{<:AbstractVector{T}}, min_support::Float
     end
 
     # Đổi index về item gốc
-    return [(L1[itemset], sup) for (itemset, sup) in result]
+    return Tuple{Vector{T},Int}[(L1[itemset], sup) for (itemset, sup) in result]
 end

@@ -61,7 +61,7 @@ function compact_candidate_loss!(buffer, tree::CompactBMC, nodes, item, present,
     return loss
 end
 
-function emit_promoted_itemsets!(emit, search, support)
+function emit_promoted_itemsets!(emit::F, search, support) where {F}
     (; path, selected, itemset, items) = search
     resize!(selected, sum(group -> length(last(group)), path; init = 0))
     fill!(selected, false)
@@ -91,7 +91,7 @@ function emit_promoted_itemsets!(emit, search, support)
     end
 end
 
-function visit_compact!(emit, node::CompactFITNode, siblings, search)
+function visit_compact!(emit::F, node::CompactFITNode, siblings, search) where {F}
     (; path, nodesets, tree, min_support, candidate) = search
     children = CompactFITNode[]
     promoted = Int[]
@@ -125,7 +125,7 @@ Dạng hai đối số trả về các cặp `(itemset, support)`. Dạng callba
 `emit(items, support)` cho từng tập và trả số tập đã phát. Thuật toán tái sử dụng
 `items` giữa các lần gọi, nên callback cần sao chép vector nếu muốn lưu kết quả.
 """
-function negfin_compact(emit, db::AbstractVector{<:AbstractVector{T}}, min_support::Float64) where {T}
+function negfin_compact(emit::F, db::AbstractVector{<:AbstractVector{T}}, min_support::Float64) where {F,T}
     minsup_count = min_support_count(length(db), min_support)
     items, supports = frequent_item_order(db, minsup_count)
     isempty(items) && return 0
