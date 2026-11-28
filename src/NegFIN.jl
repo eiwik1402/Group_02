@@ -19,4 +19,16 @@ include(joinpath("algorithm", "negfin.jl"))
 include(joinpath("algorithm", "negfin_optimized.jl"))
 include(joinpath("algorithm", "negfin_compact.jl"))
 
+# Chỉ biên dịch trước khi tạo cache package. Benchmark peak RSS nạp mã
+# bằng include và chỉ làm nóng phiên bản đang được đo.
+if ccall(:jl_generating_output, Cint, ()) == 1
+    precompile(parse_minsup, (String,))
+    precompile(min_support_count, (Int, Float64))
+    precompile(read_spmf, (String,))
+    precompile(write_spmf, (String, Vector{Tuple{Vector{Int},Int}}))
+    precompile(negfin_basic, (Vector{Vector{Int}}, Float64))
+    precompile(negfin_optimized, (Vector{Vector{Int}}, Float64))
+    precompile(negfin_compact, (Vector{Vector{Int}}, Float64))
+end
+
 end # module

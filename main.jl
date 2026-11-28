@@ -4,8 +4,9 @@
 #
 #   minsup : tỉ lệ "0.4" hoặc phần trăm "40%"
 
-include(joinpath(@__DIR__, "src", "NegFIN.jl"))
-using .NegFIN
+# Nạp package cùng repo, kể cả khi gọi trực tiếp mà không truyền --project.
+pushfirst!(LOAD_PATH, @__DIR__)
+using NegFIN
 using Printf
 
 const USAGE = """
@@ -37,6 +38,11 @@ function main(args)
     flag = isempty(args) ? "" : first(args)
     optimized = flag == "--optimized"
     compact = flag == "--compact"
+    if startswith(flag, "-") && !optimized && !compact
+        println(stderr, "Cờ không hợp lệ: ", flag)
+        print(stderr, USAGE)
+        return 1
+    end
     positional = optimized || compact ? args[2:end] : args
     if length(positional) != 3
         print(stderr, USAGE)

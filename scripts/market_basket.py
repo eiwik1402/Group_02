@@ -10,10 +10,13 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from io import BytesIO
 from itertools import combinations
+from math import isfinite
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from urllib.error import URLError
 from urllib.request import urlopen
-from zipfile import ZipFile
+from zipfile import BadZipFile, ZipFile
+import zlib
 
 from openpyxl import load_workbook
 
@@ -24,16 +27,35 @@ PRODUCT_CODE = re.compile(r"(?:[0-9]{5}[A-Z]*|DCGS[A-Z0-9]+|PADS)")
 INPUT_COLUMNS = ("InvoiceNo", "StockCode", "Description", "Quantity", "UnitPrice", "Country")
 
 
+def has_online_retail(path):
+    if not path.is_file():
+        return False
+    try:
+        with ZipFile(path) as archive:
+            return "Online Retail.xlsx" in archive.namelist() and archive.testzip() is None
+    except (BadZipFile, OSError, EOFError, zlib.error):
+        return False
+
+
 def download_archive(work_dir):
     source = work_dir / "online-retail.zip"
-    if not source.is_file():
+    if not has_online_retail(source):
         with TemporaryDirectory(dir=work_dir) as directory:
             temporary = Path(directory) / source.name
-            with urlopen(SOURCE_URL, timeout=120) as response, temporary.open("wb") as target:
-                shutil.copyfileobj(response, target)
-            with ZipFile(temporary) as archive:
-                if "Online Retail.xlsx" not in archive.namelist():
-                    raise ValueError("Không tìm thấy Online Retail.xlsx trong dữ liệu UCI")
+            try:
+                with urlopen(SOURCE_URL, timeout=120) as response, temporary.open("wb") as target:
+                    shutil.copyfileobj(response, target)
+            except URLError:
+                curl = shutil.which("curl")
+                if curl is None:
+                    raise
+                subprocess.run(
+                    [curl, "-fsSL", "--retry", "2", "--connect-timeout", "15",
+                     "--max-time", "240", "-o", str(temporary), SOURCE_URL],
+                    check=True,
+                )
+            if not has_online_retail(temporary):
+                raise ValueError("ZIP từ UCI bị hỏng hoặc thiếu Online Retail.xlsx")
             temporary.replace(source)
     return source
 
@@ -43,6 +65,30 @@ def read_workbook(source):
         with ZipFile(source) as archive:
             source = BytesIO(archive.read("Online Retail.xlsx"))
     return load_workbook(source, read_only=True, data_only=True)
+
+
+def normalize_identifier(value):
+    if value is None or isinstance(value, bool):
+        return ""
+    if isinstance(value, float):
+        if not isfinite(value):
+            return ""
+        if value.is_integer():
+            value = int(value)
+    cleaned = str(value).strip().upper()
+    if re.fullmatch(r"[0-9]+\.0+", cleaned):
+        return cleaned.split(".", 1)[0]
+    return cleaned
+
+
+def normalize_number(value):
+    if isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return number if isfinite(number) else None
 
 
 def prepare_baskets(source):
@@ -61,8 +107,10 @@ def prepare_baskets(source):
         for row in rows:
             raw_rows += 1
             invoice, code, description, quantity, price, country = (row[i] for i in columns)
-            invoice = str(invoice).strip().upper() if invoice is not None else ""
-            code = str(code).strip().upper() if code is not None else ""
+            invoice = normalize_identifier(invoice)
+            code = normalize_identifier(code)
+            quantity = normalize_number(quantity)
+            price = normalize_number(price)
             if not invoice or not code or quantity is None or price is None:
                 removed_rows["missing_fields"] += 1
             elif invoice.startswith("C"):
@@ -76,7 +124,7 @@ def prepare_baskets(source):
                 excluded_codes[code] += 1
             else:
                 invoice_products[invoice].add(code)
-                if country == "United Kingdom":
+                if str(country).strip() == "United Kingdom":
                     uk_invoices.add(invoice)
                 if description and (label := str(description).strip()):
                     descriptions[code][label] += 1
@@ -131,8 +179,11 @@ def mine_itemsets(julia, transactions, output, minsup):
     with output.open(encoding="utf-8") as itemsets:
         counts = {}
         for line in itemsets:
+            line = line.strip()
+            if not line or line[0] in "#%@":
+                continue
             items, count = line.split("#SUP:")
-            counts[tuple(map(int, items.split()))] = int(count)
+            counts[tuple(sorted(map(int, items.split())))] = int(count)
     return counts
 
 
@@ -190,8 +241,10 @@ def write_rules(path, rules, ids, labels):
                              f"{rule.support:.8f}", f"{rule.confidence:.8f}", f"{rule.lift:.8f}"))
 
 
-def run_analysis(work_dir, *, source=None, julia="julia", minsup=0.01, minconf=0.60):
-    if not 0 < minsup <= 1 or not 0 <= minconf <= 1:
+def run_analysis(work_dir, *, source=None, julia="julia", minsup=0.01, minconf=0.60,
+                 comparison_minsups=()):
+    thresholds = sorted({minsup, *comparison_minsups}, reverse=True)
+    if not all(0 < value <= 1 for value in thresholds) or not 0 <= minconf <= 1:
         raise ValueError("minsup phải thuộc (0, 1] và minconf thuộc [0, 1]")
 
     work_dir = Path(work_dir).resolve()
@@ -205,7 +258,7 @@ def run_analysis(work_dir, *, source=None, julia="julia", minsup=0.01, minconf=0
     baskets, ids, labels, summary = prepare_baskets(source)
     transactions = write_baskets(work_dir, baskets, ids, labels)
     experiments = []
-    for threshold in sorted({0.02, minsup, 0.005}, reverse=True):
+    for threshold in thresholds:
         output = work_dir / f"itemsets-{threshold}.txt"
         counts = mine_itemsets(julia, transactions, output, threshold)
         rules = association_rules(counts, len(baskets), minconf)
@@ -235,9 +288,12 @@ def main():
     parser.add_argument("--julia", default="julia")
     parser.add_argument("--minsup", type=float, default=0.01)
     parser.add_argument("--minconf", type=float, default=0.60)
+    parser.add_argument("--comparison-minsup", type=float, action="append", default=[],
+                        help="Ngưỡng support bổ sung. Có thể truyền nhiều lần.")
     args = parser.parse_args()
     summary = run_analysis(args.work_dir, source=args.input, julia=args.julia,
-                           minsup=args.minsup, minconf=args.minconf)
+                           minsup=args.minsup, minconf=args.minconf,
+                           comparison_minsups=args.comparison_minsup)
     for field in ("baskets", "products", "verified_top_rules"):
         print(f"{field} = {summary[field]}")
     print(f"Kết quả: {args.work_dir.resolve()}")

@@ -60,6 +60,7 @@ const MINERS = (("Cơ bản", negfin_basic), ("Tối ưu", negfin_optimized), ("
             minsup = rand(rng, (0.05, 0.1, 0.2, 0.3, 0.5, 0.8, 1.0))
             ref = brute_force(db, minsup)
             basic = negfin_basic(db, minsup)
+            @test length(basic) == length(ref)
             @test to_dict(basic) == ref
             @test negfin_optimized(db, minsup) == basic
             @test negfin_compact(db, minsup) == basic
@@ -181,6 +182,14 @@ const MINERS = (("Cơ bản", negfin_basic), ("Tối ưu", negfin_optimized), ("
                 @test read(out) == read(joinpath(dir, "out1.txt"))
             end
             @test !success(pipeline(`$julia $main $input`; stderr = devnull))      # thiếu tham số
+
+            for bad_flag in ("--optimize", "-o")
+                unknown_flag = ignorestatus(`$julia $main $bad_flag $input 40%`)
+                flag_error = IOBuffer()
+                process = run(pipeline(unknown_flag; stdout = devnull, stderr = flag_error))
+                @test process.exitcode == 1
+                @test occursin("Cờ không hợp lệ: $bad_flag", String(take!(flag_error)))
+            end
 
             invalid = joinpath(dir, "invalid.txt")
             error_log = joinpath(dir, "error.txt")

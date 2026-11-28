@@ -5,9 +5,6 @@
 #   Output: mỗi dòng một itemset: "1 3 5 #SUP: 42"
 # ============================================================================
 
-"""Kiểu kết quả chung: danh sách (itemset, support tuyệt đối)."""
-const Results = Vector{Tuple{Vector{Int},Int}}
-
 is_skipped_line(s::AbstractString) = isempty(s) || first(s) in ('#', '%', '@')
 
 """Đọc CSDL giao dịch dạng SPMF."""
@@ -84,6 +81,16 @@ function write_spmf(io::IO, results)
         write_itemset(io, items, sup)
     end
 end
+# Kết quả trả về từ các miner dùng chung một buffer sắp xếp khi ghi.
+function write_spmf(io::IO, results::AbstractVector{Tuple{Vector{T},Int}}) where {T}
+    sorted = T[]
+    for (items, support) in results
+        resize!(sorted, length(items))
+        copyto!(sorted, items)
+        write_sorted_itemset(io, sort!(sorted), support)
+    end
+end
+
 write_spmf(path::AbstractString, results) = open(io -> write_spmf(io, results), path, "w")
 
 """
