@@ -71,4 +71,11 @@ Script dùng Python 3.9 trở lên và Julia 1.9 trở lên. Mặc định chỉ
 
 Kết quả tham chiếu có sẵn dưới dạng CSV và JSON. [Bảng top 10](results/market_basket/top10_rules.csv) · [Thống kê lần chạy](results/market_basket/summary.json)
 
+### Ứng dụng 2 · Khai thác mẫu trực quan trên dữ liệu hình ảnh
+
+Báo cáo và mã Python của Ứng dụng 2 nằm trong hai notebook tương ứng với môi trường chạy. Cả hai lấy 960 ảnh cân bằng từ 12 lớp Caltech-101 (80 ảnh mỗi lớp) và chuyển mỗi ảnh thành một giao dịch bằng Bag of Visual Words. Mỗi ảnh giữ 30 visual word có tf-idf cao nhất, lấy từ codebook 500 word dựng bằng SIFT và k-means. Sau đó notebook gọi negFIN Optimized từ mã Julia dùng chung để khai thác itemset phổ biến trên toàn bộ ảnh và trên từng lớp. Các mẫu đặc trưng được đo lại bằng 2-fold trên ảnh chưa dùng để khai thác. Cuối cùng, notebook gắn mẫu về vị trí keypoint để phát hiện thiên lệch viền ảnh và kiểm chứng bằng cách cắt viền rồi khai thác lại. [Dữ liệu trên Kaggle](https://www.kaggle.com/datasets/hoangkien1402/dataset-ud2-nhom2-khai-thac-du-lieu)
+
+- **Local.** Cài Julia 1.9 trở lên trên `PATH` và cài `opencv-python-headless`, `scikit-learn`, `numpy`, `pandas`, `matplotlib`. Giải nén thư mục `raw/` từ Kaggle vào `data/dataset_ung_dung_2/raw/`, rồi mở notebook từ checkout của dự án với kernel Python 3. Kết quả tiền xử lý được ghi vào `data/dataset_ung_dung_2/processed/`. [Notebook local](notebooks/ung_dung_2.ipynb)
+- **Google Colab.** Dùng runtime Python 3 và chọn **Run all**. Notebook clone mã Julia từ nhánh `main`, cài Julia nếu cần rồi tải ZIP dữ liệu từ Kaggle và tự giải nén. Nếu tải tự động không thành công, notebook cho phép tải ZIP lên thủ công. Nếu đã có sẵn ZIP hoặc thư mục `raw/`, đặt `NEGFIN_UD2_INPUT` thành đường dẫn tới đó. [Notebook Colab](notebooks/ung_dung_2_colab.ipynb) · [Mở trên Google Colab](https://colab.research.google.com/github/eiwik1402/negFIN_FIM/blob/main/notebooks/ung_dung_2_colab.ipynb)
+
 [Bài báo gốc của negFIN](docs/references/NEGFINarticle_reference.pdf)
