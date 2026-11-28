@@ -23,7 +23,7 @@ Bản `--compact` lưu nút BMC-tree theo chỉ số trong một vùng bitmap ch
 ## Kiểm thử và đo hiệu năng
 
 ```sh
-julia --project test/runtests.jl
+julia --project=. tests/test_correctness.jl
 julia --project=. tests/test_benchmark.jl --compare
 ```
 
@@ -31,7 +31,7 @@ Trích output lần chạy cuối trên Julia 1.11.4. Cả ba phiên bản khớ
 
 ```text
 Test Summary: | Pass  Total   Time
-negFIN        |  966    966  37.2s
+negFIN        |  966    966  33.1s
 ```
 
 ## Chương 2 · Thực nghiệm và đánh giá
