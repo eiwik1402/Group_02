@@ -1,17 +1,17 @@
-# Chạy negFIN từ dòng lệnh, input/output theo định dạng SPMF.
+# Run negFIN from the command line, with input/output in SPMF format.
 #
 #   julia main.jl [--optimized|--compact] <input.txt> <output.txt> <minsup>
 #
-#   minsup : tỉ lệ "0.4" hoặc phần trăm "40%"
+#   minsup : ratio "0.4" or percentage "40%"
 
-# Nạp package cùng repo, kể cả khi gọi trực tiếp mà không truyền --project.
+# Load the package from this repo, even when called directly without --project.
 pushfirst!(LOAD_PATH, @__DIR__)
 using NegFIN
 using Printf
 
 const USAGE = """
-Cách dùng: julia main.jl [--optimized|--compact] <input.txt> <output.txt> <minsup>
-  vd: julia main.jl --optimized data/benchmark/chess.txt out.txt 80%
+Usage: julia main.jl [--optimized|--compact] <input.txt> <output.txt> <minsup>
+  e.g.: julia main.jl --optimized data/benchmark/chess.txt out.txt 80%
 """
 
 function write_compact(io::IO, db, minsup)
@@ -28,7 +28,7 @@ function write_compact(output, db, minsup)
     return mktemp(dirname(path)) do temporary, io
         count = write_compact(io, db, minsup)
         close(io)
-        # Cùng thư mục để thay file đích bằng một thao tác rename.
+        # Same folder, so the target file can be replaced with a single rename.
         Base.Filesystem.rename(temporary, path)
         count
     end
@@ -39,7 +39,7 @@ function main(args)
     optimized = flag == "--optimized"
     compact = flag == "--compact"
     if startswith(flag, "-") && !optimized && !compact
-        println(stderr, "Cờ không hợp lệ: ", flag)
+        println(stderr, "Invalid flag: ", flag)
         print(stderr, USAGE)
         return 1
     end
@@ -68,13 +68,13 @@ function main(args)
         length(res)
     end
 
-    variant = compact ? " (compact)" : optimized ? " (tối ưu)" : ""
-    @printf("Thuật toán      : negFIN%s\n", variant)
-    @printf("Số giao dịch    : %d\n", length(db))
-    @printf("minsup          : %s (≥ %d giao dịch)\n", minsup_str, min_support_count(length(db), minsup))
-    @printf("Số tập phổ biến : %d\n", stats.value)
-    @printf("Thời gian       : %.3f s\n", stats.time)
-    @printf("Bộ nhớ cấp phát : %.2f MB\n", stats.bytes / 2^20)
+    variant = compact ? " (compact)" : optimized ? " (optimized)" : ""
+    @printf("Algorithm         : negFIN%s\n", variant)
+    @printf("Transactions      : %d\n", length(db))
+    @printf("minsup            : %s (≥ %d transactions)\n", minsup_str, min_support_count(length(db), minsup))
+    @printf("Frequent itemsets : %d\n", stats.value)
+    @printf("Time              : %.3f s\n", stats.time)
+    @printf("Memory allocated  : %.2f MB\n", stats.bytes / 2^20)
     return 0
 end
 

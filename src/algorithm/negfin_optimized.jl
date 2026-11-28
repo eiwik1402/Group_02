@@ -15,7 +15,7 @@ function candidate_loss(nodes, bit, present, max_loss, buffer::Vector{NInfo})
     for ni in nodes
         ni.bitmap[bit] == present || continue
         loss += ni.count
-        # Mọi count đều dương, nên tổng không thể giảm ở các bước sau.
+        # Every count is positive, so the sum cannot decrease in later steps.
         loss > max_loss && break
         push!(buffer, ni)
     end

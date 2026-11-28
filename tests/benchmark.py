@@ -1,4 +1,4 @@
-"""Đo thời gian đọc, khai thác và ghi sau warm-up của Julia optimized và SPMF."""
+"""Measure post-warm-up read, mine and write time of Julia optimized and SPMF."""
 
 import argparse
 import csv
@@ -56,7 +56,7 @@ def worker(args):
                 child.kill()
                 child.wait()
         if child.returncode:
-            raise RuntimeError(f"Worker {Path(args[0]).name} dừng với mã {child.returncode}")
+            raise RuntimeError(f"Worker {Path(args[0]).name} exited with code {child.returncode}")
 
 
 def run_one(child):
@@ -67,7 +67,7 @@ def run_one(child):
             _, elapsed, compile_time, gc, itemsets, threshold = line.strip().split(",")
             return dict(elapsed_s=float(elapsed), compile_s=float(compile_time),
                         gc_s=float(gc), itemsets=int(itemsets), minsup_count=int(threshold))
-    raise RuntimeError("Worker dừng trước khi trả kết quả")
+    raise RuntimeError("Worker stopped before returning a result")
 
 
 def read_output(path):
@@ -80,7 +80,7 @@ def read_output(path):
             items, count = line.split("#SUP:")
             key = tuple(sorted(map(int, items.split())))
             if key in counts:
-                raise ValueError(f"Itemset lặp trong {path}: {key}")
+                raise ValueError(f"Duplicate itemset in {path}: {key}")
             counts[key] = int(count)
     return counts
 
@@ -91,8 +91,8 @@ def verify_output(paths, expected_count):
         common = julia.keys() & spmf.keys()
         wrong = sum(julia[key] != spmf[key] for key in common)
         raise ValueError(
-            f"Kết quả lệch: thiếu {len(spmf) - len(common)}, thừa {len(julia) - len(common)}, "
-            f"sai support {wrong}; Julia {len(julia)}, SPMF {len(spmf)}, bộ đếm {expected_count}"
+            f"Results differ: {len(spmf) - len(common)} missing, {len(julia) - len(common)} extra, "
+            f"{wrong} wrong supports; Julia {len(julia)}, SPMF {len(spmf)}, counter {expected_count}"
         )
     digest = sha256()
     for items, count in sorted(julia.items()):
@@ -121,10 +121,10 @@ def measure_config(dataset, minsup, check_basic, index, directory, raw, *, smoke
             measurements = {name: run_one(children[name]) for name in order}
             counts = {(row["itemsets"], row["minsup_count"]) for row in measurements.values()}
             if len(counts) != 1:
-                raise ValueError(f"Số tập hoặc ngưỡng tuyệt đối khác nhau trên {dataset} @ {minsup}")
+                raise ValueError(f"Itemset count or absolute threshold differs on {dataset} @ {minsup}")
             (current,) = counts
             if expected is not None and current != expected:
-                raise ValueError(f"Số tập hoặc ngưỡng thay đổi giữa các lượt trên {dataset} @ {minsup}")
+                raise ValueError(f"Itemset count or threshold changed between runs on {dataset} @ {minsup}")
             expected = current
             quiet = all(row["compile_s"] == 0 for row in measurements.values())
             for position, (name, row) in enumerate(measurements.items(), 1):
@@ -144,7 +144,7 @@ def measure_config(dataset, minsup, check_basic, index, directory, raw, *, smoke
             if warmup >= min_warmup and quiet_streak >= required_streak:
                 break
         else:
-            raise RuntimeError(f"Chưa ổn định bộ đếm JIT trên {dataset} @ {minsup}")
+            raise RuntimeError(f"JIT counters did not stabilise on {dataset} @ {minsup}")
 
         digest = verify_output(outputs, expected[0])
         accepted = []
@@ -155,10 +155,10 @@ def measure_config(dataset, minsup, check_basic, index, directory, raw, *, smoke
             if len(accepted) == repeats:
                 break
         else:
-            raise RuntimeError(f"Chỉ thu được {len(accepted)} cặp hợp lệ trên {dataset} @ {minsup}")
+            raise RuntimeError(f"Only {len(accepted)} valid pairs collected on {dataset} @ {minsup}")
 
         if verify_output(outputs, expected[0]) != digest:
-            raise ValueError(f"Itemset hoặc support thay đổi trên {dataset} @ {minsup}")
+            raise ValueError(f"Itemsets or supports changed on {dataset} @ {minsup}")
 
     itemsets, threshold = expected
     if check_basic:
@@ -166,7 +166,7 @@ def measure_config(dataset, minsup, check_basic, index, directory, raw, *, smoke
         subprocess.run([*JULIA, str(ROOT / "main.jl"), str(source), str(basic), minsup],
                        cwd=ROOT, stdout=subprocess.DEVNULL, check=True)
         if verify_output({"julia": basic, "spmf": outputs["spmf"]}, itemsets) != digest:
-            raise ValueError(f"Bản cơ bản cho kết quả khác trên {dataset} @ {minsup}")
+            raise ValueError(f"The basic version gives different results on {dataset} @ {minsup}")
 
     summary = dict(dataset=dataset, minsup=minsup, minsup_count=threshold,
                    itemsets=itemsets, support_sha256=digest, warmup_pairs=warmup,
@@ -277,22 +277,22 @@ def benchmark(stats, grid, *, smoke=False):
             print(f"[{index}/{len(grid)}] {name} @ {minsup}", flush=True)
             result = measure_config(name, minsup, check_basic, index, work, raw, smoke=smoke)
             summaries.append(result)
-            detail = ("phép đo có thể gồm JIT" if smoke else
-                      f"{result['excluded_jit_pairs']} cặp bị loại do JIT")
+            detail = ("measurement may include JIT" if smoke else
+                      f"{result['excluded_jit_pairs']} pairs excluded due to JIT")
             print(
                 f"  Julia {result['julia_mean_s']:.4f} s, SPMF {result['spmf_mean_s']:.4f} s "
-                f"({result['itemsets']} tập, {result['warmup_pairs']} cặp làm nóng, {detail})",
+                f"({result['itemsets']} itemsets, {result['warmup_pairs']} warm-up pairs, {detail})",
                 flush=True,
             )
     write_results(stats, summaries, raw, [check for _, _, check in grid])
     with (stats / "benchmark_environment.txt").open("a", encoding="utf-8") as stream:
-        stream.write("\nThời gian và correctness theo minsup\n")
+        stream.write("\nTime and correctness by minsup\n")
         stream.write(environment(grid, started, smoke=smoke))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--smoke", action="store_true", help="Chạy một cặp warm-up và một cặp đo")
+    parser.add_argument("--smoke", action="store_true", help="Run one warm-up pair and one measured pair")
     parser.add_argument("stats", type=Path)
     parser.add_argument("config", nargs="+", help="dataset,minsup,check_basic")
     args = parser.parse_args()

@@ -1,14 +1,14 @@
-RAM đỉnh, scalability và độ dài giao dịch
+Peak RAM, scalability and transaction length
 CPU: Apple M1
 RAM: 16.0 GiB
-Hệ điều hành: macOS 27.2.1 (Darwin 27.2.0 arm64)
+Operating system: macOS 27.2.1 (Darwin 27.2.0 arm64)
 Julia: 1.11.4
-Số luồng Julia của tiến trình benchmark: 1
-Tiến trình đo RAM đỉnh: 1 luồng
-Số lượt mỗi cấu hình: 5
-Seed lấy mẫu và tạo dữ liệu tổng hợp: 42
+Julia threads of the benchmark process: 1
+Peak RAM measurement process: 1 thread
+Runs per configuration: 5
+Seed for sampling and synthetic data: 42
 
-Thời gian và correctness theo minsup
+Time and correctness by minsup
 Started: 2026-11-27T09:55:58+07:00
 Completed: 2026-11-27T10:07:37+07:00
 Commit: 21da05ed1aa06ecbad9fde9333a41a503d60b6c2
@@ -34,4 +34,4 @@ SHA-256:
   3bc1159b06baa231932810d1d58cbb958684be88b6daa8e3672f8d76c5f0eb98  data/benchmark/mushrooms.txt
   417563fb5feb3711d4f761230ca78b76d100fe2ee0d3178fcc4fbb000d8d1c36  data/benchmark/retail.txt
   fb2dd118ff822ff88d724e47d5a4cea6531c0bd6294397db4d36890c1450f1a7  data/benchmark/T10I4D100K.txt
-Các lượt theo minsup được đo trước khi hợp nhất định dạng CSV.
+The minsup runs were measured before the CSV format was unified.

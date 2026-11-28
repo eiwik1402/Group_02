@@ -1,4 +1,4 @@
-"""Mỗi node được định danh bằng chỉ số của nó trong `counts`."""
+"""Each node is identified by its index in `counts`."""
 struct CompactBMC
     counts::Vector{Int}
     bitmaps::Vector{UInt64}
@@ -16,7 +16,7 @@ function build_compact_nodesets(db, index_of)
     words = cld(nf, 64)
     tree = CompactBMC([0], zeros(UInt64, words), words)
     nodesets = [Int[] for _ in 1:nf]
-    # Bảng cạnh chỉ cần trong lúc dựng cây. Nodeset giữ chỉ số của node.
+    # The edge table is only needed while building the tree. Nodesets store node indices.
     edges = Dict{Tuple{Int,Int},Int}()
     indices = Int[]
 
@@ -79,8 +79,8 @@ function emit_promoted_itemsets!(emit::F, search, support) where {F}
         emit(itemset, support)
         emitted += 1
 
-        # Bộ đếm nhị phân dùng các bit riêng, theo thứ tự tập con của all_subsets.
-        # Các item được promote ở nút cha đổi trước các item ở nút con.
+        # The binary counter uses separate bits, in the subset order of all_subsets.
+        # Items promoted at the parent node change before items at the child node.
         bit = 1
         while bit <= length(selected) && selected[bit]
             selected[bit] = false
@@ -120,10 +120,10 @@ end
     negfin_compact(db, min_support::Float64)
     negfin_compact(emit, db, min_support::Float64) -> Int
 
-Khai thác mọi tập phổ biến bằng BMC-tree dùng chỉ số và bitmap chung.
-Dạng hai đối số trả về các cặp `(itemset, support)`. Dạng callback gọi
-`emit(items, support)` cho từng tập và trả số tập đã phát. Thuật toán tái sử dụng
-`items` giữa các lần gọi, nên callback cần sao chép vector nếu muốn lưu kết quả.
+Mine every frequent itemset with an index-based BMC-tree and a shared bitmap.
+The two-argument form returns `(itemset, support)` pairs. The callback form calls
+`emit(items, support)` for each itemset and returns the number emitted. The algorithm reuses
+`items` between calls, so the callback must copy the vector if it wants to keep the result.
 """
 function negfin_compact(emit::F, db::AbstractVector{<:AbstractVector{T}}, min_support::Float64) where {F,T}
     minsup_count = min_support_count(length(db), min_support)

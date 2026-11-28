@@ -10,7 +10,7 @@ end
 
 function serve(input, output, minsup)
     for command in eachline(stdin)
-        command == "RUN" || error("Lệnh worker không hợp lệ: $command")
+        command == "RUN" || error("Invalid worker command: $command")
         measurement = @timed run_once(input, output, minsup)
         itemsets, transactions = measurement.value
         threshold = min_support_count(transactions, minsup)
@@ -20,6 +20,6 @@ function serve(input, output, minsup)
     end
 end
 
-VERSION >= v"1.11" || error("Cần Julia 1.11+ để ghi bộ đếm JIT.")
-Threads.nthreads() == 1 || error("Cần chạy Julia với --threads=1.")
+VERSION >= v"1.11" || error("Julia 1.11+ is required to record JIT counters.")
+Threads.nthreads() == 1 || error("Julia must run with --threads=1.")
 serve(ARGS[1], ARGS[2], parse_minsup(ARGS[3]))

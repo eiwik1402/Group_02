@@ -1,12 +1,12 @@
 """
     NegFIN
 
-Cài đặt thuật toán negFIN (Aryabarzan và cộng sự, 2018) khai thác tập phổ biến.
+Implementation of the negFIN algorithm (Aryabarzan et al., 2018) for frequent itemset mining.
 
-- `negfin_basic` : bản cài đặt bám sát pseudo-code của bài báo.
-- `negfin_optimized` : bản tái sử dụng vùng nhớ và tỉa sớm NegNodeset.
-- `negfin_compact` : bản dùng bitmap chung và sinh tập phổ biến theo nhu cầu.
-- `read_spmf`, `write_spmf`, `read_spmf_output`: I/O theo định dạng SPMF.
+- `negfin_basic` : implementation that closely follows the paper's pseudo-code.
+- `negfin_optimized` : version that reuses memory and prunes NegNodesets early.
+- `negfin_compact` : version that uses a shared bitmap and generates frequent itemsets on demand.
+- `read_spmf`, `write_spmf`, `read_spmf_output`: I/O in SPMF format.
 """
 module NegFIN
 
@@ -19,8 +19,8 @@ include(joinpath("algorithm", "negfin.jl"))
 include(joinpath("algorithm", "negfin_optimized.jl"))
 include(joinpath("algorithm", "negfin_compact.jl"))
 
-# Chỉ biên dịch trước khi tạo cache package. Benchmark peak RSS nạp mã
-# bằng include và chỉ làm nóng phiên bản đang được đo.
+# Precompile only when building the package cache. The peak RSS benchmark loads the code
+# with include and warms up only the version being measured.
 if ccall(:jl_generating_output, Cint, ()) == 1
     precompile(parse_minsup, (String,))
     precompile(min_support_count, (Int, Float64))

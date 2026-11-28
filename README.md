@@ -3,14 +3,14 @@ Team Project 1 - Data Mining and Applications - CSC14003
 
 **Group ID:** 2
 
-| Họ tên | MSSV |
+| Full name | Student ID |
 | --- | --- |
 | Nguyễn Minh Khoa | 24127188 |
 | Hoàng Trung Kiên | 24127194 |
 
-## Chạy các phiên bản Julia
+## Running the Julia versions
 
-Cần Julia 1.9 trở lên. Các phiên bản dùng thư viện chuẩn. Chạy lệnh từ thư mục gốc của repo.
+Julia 1.9 or later is required. All versions use only the standard library. Run the commands from the repo root.
 
 ```sh
 julia --project=. main.jl data/toy/paper_example.txt basic.txt 40%
@@ -18,48 +18,48 @@ julia --project=. main.jl --optimized data/toy/paper_example.txt optimized.txt 4
 julia --project=. main.jl --compact data/toy/paper_example.txt compact.txt 40%
 ```
 
-Bản `--compact` lưu nút BMC-tree theo chỉ số trong một vùng bitmap chung và ghi từng tập phổ biến khi được sinh. API `negfin_compact(db, minsup)` trả về một vector kết quả. API callback `negfin_compact(emit, db, minsup)` xử lý từng tập tại chỗ và trả số tập đã phát.
+The `--compact` version stores BMC-tree nodes by index in a shared bitmap pool and writes each frequent itemset as soon as it is generated. The `negfin_compact(db, minsup)` API returns a vector of results. The callback API `negfin_compact(emit, db, minsup)` handles each itemset in place and returns the number of itemsets emitted.
 
-## Kiểm thử và đo hiệu năng
+## Testing and benchmarking
 
 ```sh
 julia --project=. tests/test_correctness.jl
 julia --project=. tests/test_benchmark.jl --compare
 ```
 
-Trích output lần chạy cuối trên Julia 1.11.4. Cả ba phiên bản khớp SPMF trên bảy bộ dữ liệu. [Bảng đối chiếu đầy đủ](results/spmf_comparison.md)
+Output excerpt from the last run on Julia 1.11.4. All three versions match SPMF on seven datasets. [Full comparison table](results/stats/spmf_comparison.md)
 
 ```text
 Test Summary: | Pass  Total   Time
 negFIN        |  966    966  33.1s
 ```
 
-## Chương 2 · Thực nghiệm và đánh giá
+## Chapter 2 · Experiments and evaluation
 
-Dùng Julia 1.11 trở lên, Python 3 và JDK 25 trở lên trên `PATH`. Cài Matplotlib bằng `python3 -m pip install matplotlib` để vẽ biểu đồ. Các bộ dữ liệu đầu vào của Chương 2 nằm trong `data/benchmark/`. [Nguồn dữ liệu SPMF](https://www.philippe-fournier-viger.com/spmf/datasets.php)
+Use Julia 1.11 or later, Python 3 and JDK 25 or later on `PATH`. Install Matplotlib with `python3 -m pip install matplotlib` to draw the charts. The Chapter 2 input datasets are in `data/benchmark/`. [SPMF datasets](https://www.philippe-fournier-viger.com/spmf/datasets.php)
 
 ```sh
 julia --startup-file=no --threads=1 --project=. tests/test_benchmark.jl
 python3 tests/plot_benchmark.py
 ```
 
-- Chess, Mushroom, Retail và T10I4D100K dùng cho so khớp SPMF, đồ thị theo `minsup` và so sánh RAM đỉnh. Thời gian theo `minsup` lấy trung bình của 10 lượt hợp lệ sau warm-up, từ lúc đọc dữ liệu đến khi ghi xong kết quả.
-- Accidents dùng cho scalability, tại 10%, 25%, 50%, 75% và 100% số giao dịch.
-- Dữ liệu tổng hợp dùng để đo ảnh hưởng của chiều dài giao dịch từ 5 đến 25 item, với seed 42.
-- Thêm `--smoke` vào lệnh benchmark để chạy thử. Phần so sánh Julia–SPMF dùng một cặp warm-up và một cặp đo có thể gồm JIT. Kết quả lưu trong `results/smoke/`. Chỉ định tên CSDL để chạy một phần và lưu trong `results/partial/`. Có thể chọn thư mục khác bằng biến `NEGFIN_BENCHMARK_DIR` và chỉ định đường dẫn thư mục đó cho script vẽ.
+- Chess, Mushroom, Retail and T10I4D100K are used for the SPMF comparison, the `minsup` charts and the peak RAM comparison. Time per `minsup` is the mean of 10 valid runs after warm-up, measured from reading the data until the results are written.
+- Accidents is used for scalability, at 10%, 25%, 50%, 75% and 100% of the transactions.
+- Synthetic data is used to measure the effect of transaction length from 5 to 25 items, with seed 42.
+- Add `--smoke` to the benchmark command for a trial run. The Julia–SPMF comparison then uses one warm-up pair and one measured pair that may include JIT. Results are saved in `results/smoke/`. Pass dataset names to run a subset, saved in `results/partial/`. You can choose another folder with the `NEGFIN_BENCHMARK_DIR` variable and pass that folder path to the plotting script.
 
-Kết quả đầy đủ nằm trong `results/stats/`. [CSV tổng hợp](results/stats/benchmark.csv) · [Số đo từng lượt](results/stats/benchmark_runs.csv) · [Môi trường đo](results/stats/benchmark_environment.txt)
+Full results are in `results/stats/`. [Summary CSV](results/stats/benchmark.csv) · [Per-run measurements](results/stats/benchmark_runs.csv) · [Measurement environment](results/stats/benchmark_environment.txt)
 
-Số liệu chi tiết và quy trình đo nằm trong [phân tích Chương 2](results/chapter2_evaluation.md). [Notebook demo](notebooks/demo.ipynb) dùng kernel Python trên Colab và gọi các script Julia qua dòng lệnh. [Mở demo trên Google Colab](https://colab.research.google.com/github/eiwik1402/negFIN_FIM/blob/main/notebooks/demo.ipynb)
+Detailed numbers and the measurement procedure are in Chapter II of the [report](docs/Report.pdf). The [demo notebook](notebooks/demo.ipynb) uses a Python kernel on Colab and calls the Julia scripts from the command line. [Open the demo on Google Colab](https://colab.research.google.com/github/eiwik1402/negFIN_FIM/blob/main/notebooks/demo.ipynb)
 
-## Chương 3 · Ứng dụng 1 · Phân tích giỏ hàng
+## Chapter 3 · Application 1 · Market basket analysis
 
-Báo cáo và mã Python của Ứng dụng 1 nằm trong hai notebook tương ứng với môi trường chạy. Cả hai chuẩn bị dữ liệu UCI Online Retail, gọi negFIN Compact từ mã Julia dùng chung, rồi xếp top 10 luật theo lift và diễn giải ý nghĩa kinh doanh. [Nguồn UCI Online Retail](https://archive.ics.uci.edu/dataset/352/online%2Bretail)
+The report and Python code for Application 1 are in two notebooks, one per runtime environment. Both prepare the UCI Online Retail data, call negFIN Compact from the shared Julia code, rank the top 10 rules by lift and interpret their business meaning. [UCI Online Retail source](https://archive.ics.uci.edu/dataset/352/online%2Bretail)
 
-- **Local.** Cài Julia 1.9 trở lên trên `PATH` và mở notebook từ checkout của dự án với kernel Python 3. [Notebook local](notebooks/ung_dung_1_local.ipynb)
-- **Google Colab.** Dùng runtime Python 3 và chọn **Run all**. Notebook clone mã Julia từ nhánh `main` của repo công khai mà không cần token và cài Julia nếu cần. [Notebook Colab](notebooks/ung_dung_1_colab.ipynb) · [Mở trên Google Colab](https://colab.research.google.com/github/eiwik1402/negFIN_FIM/blob/main/notebooks/ung_dung_1_colab.ipynb)
+- **Local.** Install Julia 1.9 or later on `PATH` and open the notebook from the project checkout with a Python 3 kernel. [Local notebook](notebooks/ung_dung_1_local.ipynb)
+- **Google Colab.** Use a Python 3 runtime and choose **Run all**. The notebook clones the Julia code from the `main` branch of the public repo without a token and installs Julia if needed. [Colab notebook](notebooks/ung_dung_1_colab.ipynb) · [Open on Google Colab](https://colab.research.google.com/github/eiwik1402/negFIN_FIM/blob/main/notebooks/ung_dung_1_colab.ipynb)
 
-Có thể chạy script CLI riêng từ thư mục gốc của repo.
+The CLI script can also be run on its own from the repo root.
 
 ```sh
 python3 -m pip install openpyxl==3.1.5
@@ -67,15 +67,15 @@ python3 scripts/market_basket.py --comparison-minsup 0.02 --comparison-minsup 0.
 python3 -m unittest discover -s tests -p test_market_basket.py
 ```
 
-Script dùng Python 3.9 trở lên và Julia 1.9 trở lên. Mặc định chỉ chạy ở `--minsup`. Thêm từng `--comparison-minsup` để chạy các ngưỡng đối chiếu như trong notebook. Mặc định dữ liệu tải về và tệp trung gian nằm trong `results/market_basket_run/`. Nếu đã tải ZIP hoặc XLSX từ UCI, truyền `--input` cho script hoặc đặt `NEGFIN_ONLINE_RETAIL` thành đường dẫn tới tệp trước khi chạy notebook.
+The script needs Python 3.9 or later and Julia 1.9 or later. By default it only runs at `--minsup`. Add `--comparison-minsup` once per extra threshold to run the comparison thresholds used in the notebook. By default, downloaded data and intermediate files go to `results/market_basket_run/`. If you have already downloaded the ZIP or XLSX from UCI, pass `--input` to the script, or set `NEGFIN_ONLINE_RETAIL` to the file path before running the notebook.
 
-Kết quả tham chiếu có sẵn dưới dạng CSV và JSON. [Bảng top 10](results/market_basket/top10_rules.csv) · [Thống kê lần chạy](results/market_basket/summary.json)
+Reference results are available as CSV and JSON. [Top 10 table](results/market_basket/top10_rules.csv) · [Run statistics](results/market_basket/summary.json)
 
-### Ứng dụng 2 · Khai thác mẫu trực quan trên dữ liệu hình ảnh
+### Application 2 · Visual pattern mining on image data
 
-Báo cáo và mã Python của Ứng dụng 2 nằm trong hai notebook tương ứng với môi trường chạy. Cả hai lấy 960 ảnh cân bằng từ 12 lớp Caltech-101 (80 ảnh mỗi lớp) và chuyển mỗi ảnh thành một giao dịch bằng Bag of Visual Words. Mỗi ảnh giữ 30 visual word có tf-idf cao nhất, lấy từ codebook 500 word dựng bằng SIFT và k-means. Sau đó notebook gọi negFIN Optimized từ mã Julia dùng chung để khai thác itemset phổ biến trên toàn bộ ảnh và trên từng lớp. Các mẫu đặc trưng được đo lại bằng 2-fold trên ảnh chưa dùng để khai thác. Cuối cùng, notebook gắn mẫu về vị trí keypoint để phát hiện thiên lệch viền ảnh và kiểm chứng bằng cách cắt viền rồi khai thác lại. [Dữ liệu trên Kaggle](https://www.kaggle.com/datasets/hoangkien1402/dataset-ud2-nhom2-khai-thac-du-lieu)
+The report and Python code for Application 2 are in two notebooks, one per runtime environment. Both take a balanced sample of 960 images from 12 Caltech-101 classes (80 images per class) and turn each image into a transaction with Bag of Visual Words. Each image keeps the 30 visual words with the highest tf-idf, taken from a 500-word codebook built with SIFT and k-means. The notebook then calls negFIN Optimized from the shared Julia code to mine frequent itemsets on all images and on each class. Characteristic patterns are re-measured with 2-fold validation on images not used for mining. Finally, the notebook maps patterns back to keypoint positions to detect an image-border bias and verifies it by cropping the border and mining again. [Data on Kaggle](https://www.kaggle.com/datasets/hoangkien1402/dataset-ud2-nhom2-khai-thac-du-lieu)
 
-- **Local.** Cài Julia 1.9 trở lên trên `PATH` và cài `opencv-python-headless`, `scikit-learn`, `numpy`, `pandas`, `matplotlib`. Giải nén thư mục `raw/` từ Kaggle vào `data/dataset_ung_dung_2/raw/`, rồi mở notebook từ checkout của dự án với kernel Python 3. Kết quả tiền xử lý được ghi vào `data/dataset_ung_dung_2/processed/`. [Notebook local](notebooks/ung_dung_2.ipynb)
-- **Google Colab.** Dùng runtime Python 3 và chọn **Run all**. Notebook clone mã Julia từ nhánh `main`, cài Julia nếu cần rồi tải ZIP dữ liệu từ Kaggle và tự giải nén. Nếu tải tự động không thành công, notebook cho phép tải ZIP lên thủ công. Nếu đã có sẵn ZIP hoặc thư mục `raw/`, đặt `NEGFIN_UD2_INPUT` thành đường dẫn tới đó. [Notebook Colab](notebooks/ung_dung_2_colab.ipynb) · [Mở trên Google Colab](https://colab.research.google.com/github/eiwik1402/negFIN_FIM/blob/main/notebooks/ung_dung_2_colab.ipynb)
+- **Local.** Install Julia 1.9 or later on `PATH` and install `opencv-python-headless`, `scikit-learn`, `numpy`, `pandas` and `matplotlib`. Extract the `raw/` folder from Kaggle into `data/dataset_ung_dung_2/raw/`, then open the notebook from the project checkout with a Python 3 kernel. Preprocessing results are written to `data/dataset_ung_dung_2/processed/`. [Local notebook](notebooks/ung_dung_2_local.ipynb)
+- **Google Colab.** Use a Python 3 runtime and choose **Run all**. The notebook clones the Julia code from the `main` branch, installs Julia if needed, then downloads the data ZIP from Kaggle and extracts it. If the automatic download fails, the notebook lets you upload the ZIP manually. If you already have the ZIP or the `raw/` folder, set `NEGFIN_UD2_INPUT` to its path. [Colab notebook](notebooks/ung_dung_2_colab.ipynb) · [Open on Google Colab](https://colab.research.google.com/github/eiwik1402/negFIN_FIM/blob/main/notebooks/ung_dung_2_colab.ipynb)
 
-[Bài báo gốc của negFIN](docs/references/NEGFINarticle_reference.pdf)
+[Original negFIN paper](docs/references/NEGFINarticle_reference.pdf)

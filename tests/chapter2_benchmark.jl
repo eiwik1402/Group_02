@@ -109,7 +109,7 @@ function chapter2(args)
     smoke = args == ["--smoke"]
     scale_name, scale_minsup = BENCH_SCALABILITY
     allowed = [first.(BENCH_MINSUPS); scale_name]
-    smoke || all(in(allowed), args) || error("Tên CSDL hợp lệ: $(join(allowed, ", ")); hoặc --smoke")
+    smoke || all(in(allowed), args) || error("Valid dataset names: $(join(allowed, ", ")); or --smoke")
     selected = smoke ? ["retail", scale_name] : args
     keep(name) = isempty(selected) || name in selected
 
@@ -153,7 +153,7 @@ function chapter2(args)
 
     if isempty(args) || smoke
         for width in (smoke ? BENCH_LENGTHS[1:1] : BENCH_LENGTHS)
-            # Giữ cùng hoán vị cho từng giao dịch ở tất cả chiều rộng.
+            # Keep the same permutation for each transaction at every width.
             rng = MersenneTwister(SAMPLE_SEED)
             db = [sort!(randperm(rng, SYNTHETIC_ITEMS)[1:width]) for _ in 1:SYNTHETIC_TRANSACTIONS]
             config = (; experiment = "transaction_length", dataset = "synthetic",
@@ -176,15 +176,15 @@ function chapter2(args)
         write(joinpath(staging, "benchmark_correctness.csv"),
               "dataset,minsup,variant,spmf_itemsets,julia_itemsets,matched,wrong_support,missing,extra,precision,recall\n")
         write(joinpath(staging, "benchmark_environment.txt"), """
-            RAM đỉnh, scalability và độ dài giao dịch
+            Peak RAM, scalability and transaction length
             CPU: $cpu
             RAM: $(round(Sys.total_memory() / 2^30; digits = 2)) GiB
-            Hệ điều hành: $host_os
+            Operating system: $host_os
             Julia: $VERSION
-            Số luồng Julia của tiến trình benchmark: $(Threads.nthreads())
-            Tiến trình đo RAM đỉnh: 1 luồng
-            Số lượt mỗi cấu hình: $repeats
-            Seed lấy mẫu và tạo dữ liệu tổng hợp: $SAMPLE_SEED
+            Julia threads of the benchmark process: $(Threads.nthreads())
+            Peak RAM measurement process: 1 thread
+            Runs per configuration: $repeats
+            Seed for sampling and synthetic data: $SAMPLE_SEED
             """)
         if !isempty(minsup_grid)
             script = joinpath(@__DIR__, "benchmark.py")
@@ -196,7 +196,7 @@ function chapter2(args)
             mv(path, joinpath(stats_dir, basename(path)); force = true)
         end
     end
-    println("Đã ghi kết quả vào ", stats_dir)
+    println("Results written to ", stats_dir)
 end
 
 chapter2(ARGS)

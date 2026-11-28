@@ -1,5 +1,5 @@
-# Các cấu hình (CSDL, minsup) dùng chung cho so khớp SPMF và benchmark.
-# File kết quả tham chiếu SPMF: tests/spmf_reference/<tên>_<minsup>.txt
+# (dataset, minsup) configurations shared by the SPMF comparison and the benchmarks.
+# SPMF reference result files: tests/spmf_reference/<name>_<minsup>.txt
 const ROOT = normpath(joinpath(@__DIR__, ".."))
 
 const CONFIGS = [
@@ -16,10 +16,10 @@ dataset_path(name) = joinpath(ROOT, "data", "benchmark", "$name.txt")
 reference_path(name, minsup) = joinpath(ROOT, "tests", "spmf_reference", "$(name)_$(minsup).txt")
 
 # ----------------------------------------------------------------------------
-# Cấu hình benchmark (tests/test_benchmark.jl)
+# Benchmark configurations (tests/test_benchmark.jl)
 # ----------------------------------------------------------------------------
 
-# Bốn CSDL khảo sát minsup. Ngưỡng giữa cũng dùng để đo RAM đỉnh.
+# Four datasets for the minsup study. The middle threshold is also used to measure peak RAM.
 const BENCH_MINSUPS = [
     ("chess",      [0.80, 0.75, 0.70, 0.675, 0.65]),
     ("mushrooms",  [0.40, 0.30, 0.20, 0.175, 0.15]),

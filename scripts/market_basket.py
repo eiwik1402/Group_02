@@ -55,7 +55,7 @@ def download_archive(work_dir):
                     check=True,
                 )
             if not has_online_retail(temporary):
-                raise ValueError("ZIP từ UCI bị hỏng hoặc thiếu Online Retail.xlsx")
+                raise ValueError("The UCI ZIP is corrupt or missing Online Retail.xlsx")
             temporary.replace(source)
     return source
 
@@ -132,7 +132,7 @@ def prepare_baskets(source):
         workbook.close()
 
     if not invoice_products:
-        raise ValueError("Không còn hóa đơn hợp lệ sau khi lọc")
+        raise ValueError("No valid invoices remain after filtering")
 
     codes = sorted({code for products in invoice_products.values() for code in products})
     ids = {code: index for index, code in enumerate(codes, start=1)}
@@ -223,7 +223,7 @@ def verify_rules(rules, baskets):
         expected = (rule.lhs_count, rule.rhs_count, rule.count)
         actual = tuple(sum(items <= basket for basket in baskets) for items in (lhs, rhs, lhs | rhs))
         if actual != expected:
-            raise ValueError(f"Support không khớp cho {rule.lhs} → {rule.rhs}: {actual} != {expected}")
+            raise ValueError(f"Support mismatch for {rule.lhs} → {rule.rhs}: {actual} != {expected}")
 
 
 def write_rules(path, rules, ids, labels):
@@ -245,14 +245,14 @@ def run_analysis(work_dir, *, source=None, julia="julia", minsup=0.01, minconf=0
                  comparison_minsups=()):
     thresholds = sorted({minsup, *comparison_minsups}, reverse=True)
     if not all(0 < value <= 1 for value in thresholds) or not 0 <= minconf <= 1:
-        raise ValueError("minsup phải thuộc (0, 1] và minconf thuộc [0, 1]")
+        raise ValueError("minsup must be in (0, 1] and minconf in [0, 1]")
 
     work_dir = Path(work_dir).resolve()
     work_dir.mkdir(parents=True, exist_ok=True)
     source = download_archive(work_dir) if source is None else Path(source).resolve()
     julia = shutil.which(julia)
     if julia is None:
-        raise FileNotFoundError("Cần cài Julia và đặt lệnh julia trong PATH")
+        raise FileNotFoundError("Install Julia and put the julia command on PATH")
     julia = str(Path(julia).absolute())
 
     baskets, ids, labels, summary = prepare_baskets(source)
@@ -284,19 +284,19 @@ def run_analysis(work_dir, *, source=None, julia="julia", minsup=0.01, minconf=0
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--work-dir", type=Path, default=ROOT / "results" / "market_basket_run")
-    parser.add_argument("--input", type=Path, help="Tệp UCI ZIP hoặc XLSX đã tải")
+    parser.add_argument("--input", type=Path, help="Downloaded UCI ZIP or XLSX file")
     parser.add_argument("--julia", default="julia")
     parser.add_argument("--minsup", type=float, default=0.01)
     parser.add_argument("--minconf", type=float, default=0.60)
     parser.add_argument("--comparison-minsup", type=float, action="append", default=[],
-                        help="Ngưỡng support bổ sung. Có thể truyền nhiều lần.")
+                        help="Extra support threshold. Can be passed several times.")
     args = parser.parse_args()
     summary = run_analysis(args.work_dir, source=args.input, julia=args.julia,
                            minsup=args.minsup, minconf=args.minconf,
                            comparison_minsups=args.comparison_minsup)
     for field in ("baskets", "products", "verified_top_rules"):
         print(f"{field} = {summary[field]}")
-    print(f"Kết quả: {args.work_dir.resolve()}")
+    print(f"Results: {args.work_dir.resolve()}")
 
 
 if __name__ == "__main__":

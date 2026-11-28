@@ -1,6 +1,6 @@
-# Chương 2: julia --project=. tests/test_benchmark.jl
-# Chương 1: julia --project=. tests/test_benchmark.jl --compare
-# Dùng --smoke để chạy thử hoặc truyền tên CSDL để chạy một phần Chương 2.
+# Chapter 2: julia --project=. tests/test_benchmark.jl
+# Chapter 1: julia --project=. tests/test_benchmark.jl --compare
+# Use --smoke for a trial run, or pass dataset names to run part of Chapter 2.
 
 using Printf
 using Random
@@ -13,10 +13,10 @@ const SAMPLE_SEED = 42
 const MB = 2^20
 
 # ----------------------------------------------------------------------------
-# Tiến trình con: thực hiện đúng một phép đo rồi in một dòng "RESULT,..."
+# Child process: perform exactly one measurement, then print one "RESULT,..." line
 # ----------------------------------------------------------------------------
 
-"""Lấy `fraction` số giao dịch. Các tỉ lệ dùng chung một hoán vị nên mẫu nhỏ nằm trong mẫu lớn."""
+"""Take `fraction` of the transactions. All fractions share one permutation, so smaller samples are contained in larger ones."""
 function sample_db(db, fraction::Real)
     fraction >= 1 && return db
     k = max(1, round(Int, fraction * length(db)))
@@ -50,18 +50,18 @@ if !isempty(ARGS) && ARGS[1] == "--worker"
 end
 
 # ----------------------------------------------------------------------------
-# Tiến trình chính: gọi tiến trình con cho từng phép đo, ghi CSV và bảng tóm tắt
+# Main process: spawn a child process for each measurement, write the CSV and the summary table
 # ----------------------------------------------------------------------------
 
 const COLUMNS = (:experiment, :dataset, :minsup, :fraction, :transactions, :variant, :itemsets,
                  :time_s, :gc_time_s, :alloc_mb, :baseline_rss_mb, :peak_rss_mb)
 
-"""Đo một cấu hình trong tiến trình con, ghi ngay dòng kết quả ra CSV."""
+"""Measure one configuration in a child process and immediately write the result row to the CSV."""
 function measure!(csv, experiment, name, minsup, fraction, variant = "basic")
     cmd = `$(Base.julia_cmd()) $(@__FILE__) --worker $experiment $variant $name $minsup $fraction`
     lines = split(read(cmd, String), '\n')
     i = findlast(startswith("RESULT,"), lines)
-    i === nothing && error("không đo được $name minsup=$minsup fraction=$fraction")
+    i === nothing && error("could not measure $name minsup=$minsup fraction=$fraction")
     f = split(strip(lines[i]), ',')
     row = (; experiment, dataset = name, minsup, fraction,
            transactions = parse(Int, f[2]), variant, itemsets = parse(Int, f[3]),
@@ -83,7 +83,7 @@ function compare_optimization()
         basic, pruning, optimized = map(("basic", "pruning", "optimized")) do variant
             measure!(csv, "optimization", name, minsup, 1.0, variant)
         end
-        basic.itemsets == pruning.itemsets == optimized.itemsets || error("Số itemset khác nhau trên $name")
+        basic.itemsets == pruning.itemsets == optimized.itemsets || error("Itemset counts differ on $name")
         speedup = basic.time_s / optimized.time_s
         alloc_saved = 100 * (1 - optimized.alloc_mb / basic.alloc_mb)
         push!(rows, @sprintf("| %s | %g | %d | %.2f | %.2f | %.2f | %.2fx | %.2f | %.2f | %.2f | %.1f%% |",
@@ -92,26 +92,26 @@ function compare_optimization()
                             basic.alloc_mb, pruning.alloc_mb, optimized.alloc_mb, alloc_saved))
     end
     report = """
-    # Benchmark negFIN cơ bản và tối ưu
+    # Basic vs optimized negFIN benchmark
 
-    Julia $(VERSION), $(Sys.CPU_NAME), $(Threads.nthreads()) luồng Julia. Mỗi phiên bản chạy trong một tiến trình riêng.
-    Thời gian là trung vị của $COMPARISON_REPEAT lần chạy sau khi làm nóng, bỏ thời gian đọc và ghi file.
-    Các cột cấp phát là tổng dung lượng cấp phát trong lần chạy có thời gian trung vị, tính bằng MiB.
-    Phiên bản chỉ tỉa dùng vòng duyệt NegNodeset tối ưu. Phiên bản tối ưu còn tái sử dụng vùng nhớ khi dựng BMC-tree.
-    Chạy lại bằng `julia --project=. tests/test_benchmark.jl --compare`. Số liệu theo cấu hình nằm ở `results/stats/optimization.csv`.
+    Julia $(VERSION), $(Sys.CPU_NAME), $(Threads.nthreads()) Julia thread(s). Each version runs in its own process.
+    Time is the median of $COMPARISON_REPEAT runs after warm-up, excluding file reading and writing.
+    The allocation columns are the total allocated in the median-time run, in MiB.
+    The pruning-only version uses the optimized NegNodeset loop. The optimized version also reuses memory when building the BMC-tree.
+    Rerun with `julia --project=. tests/test_benchmark.jl --compare`. Per-configuration numbers are in `results/stats/optimization.csv`.
 
-    | CSDL | minsup | Itemset | Cơ bản (ms) | Chỉ tỉa (ms) | Tối ưu (ms) | Tăng tốc | Cơ bản (MiB) | Chỉ tỉa (MiB) | Tối ưu (MiB) | Giảm cấp phát |
+    | Dataset | minsup | Itemsets | Basic (ms) | Pruning only (ms) | Optimized (ms) | Speedup | Basic (MiB) | Pruning only (MiB) | Optimized (MiB) | Allocation saved |
     |---|---|---|---|---|---|---|---|---|---|---|
     $(join(rows, '\n'))
     """
     mkpath(STATS_DIR)
     write(joinpath(STATS_DIR, "optimization.csv"), take!(csv))
     write(joinpath(ROOT, "results", "optimization_benchmark.md"), report)
-    println("\nĐã ghi results/stats/optimization.csv và results/optimization_benchmark.md")
+    println("\nWrote results/stats/optimization.csv and results/optimization_benchmark.md")
 end
 
 if !isempty(ARGS) && first(ARGS) == "--compare"
-    length(ARGS) == 1 || error("Cách dùng: julia --project=. tests/test_benchmark.jl --compare")
+    length(ARGS) == 1 || error("Usage: julia --project=. tests/test_benchmark.jl --compare")
     compare_optimization()
     exit(0)
 end

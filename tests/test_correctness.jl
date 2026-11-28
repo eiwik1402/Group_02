@@ -1,21 +1,21 @@
-# Unit test tự động cho negFIN.
+# Automated unit tests for negFIN.
 #
 #   julia tests/test_correctness.jl
 #
-# Gồm:
-#  1. Ví dụ trong bài báo (Table 1).
-#  2. So với thuật toán vét cạn trên nhiều CSDL ngẫu nhiên nhỏ.
-#  3. Các trường hợp biên.
-#  4. I/O định dạng SPMF và tham số dòng lệnh.
-#  5. So khớp với SPMF (nếu đã sinh tests/spmf_reference/ bằng tests/make_spmf_reference.jl);
-#     báo cáo tỉ lệ đúng ra results/spmf_comparison.md.
+# Covers:
+#  1. The example from the paper (Table 1).
+#  2. Comparison with brute force on many small random databases.
+#  3. Edge cases.
+#  4. SPMF format I/O and command-line arguments.
+#  5. Comparison with SPMF (if tests/spmf_reference/ was generated with tests/make_spmf_reference.jl);
+#     the match rates are reported in results/spmf_comparison.md.
 
 using Test, Random, Printf
 include(joinpath(@__DIR__, "..", "src", "NegFIN.jl"))
 using .NegFIN
 include(joinpath(@__DIR__, "configs.jl"))
 
-"""Tham chiếu vét cạn: duyệt mọi tập con của tập item (chỉ dùng cho CSDL nhỏ)."""
+"""Brute-force reference: enumerate every subset of the item set (only for small databases)."""
 function brute_force(db::AbstractVector{<:AbstractVector{T}}, minsup::Float64) where {T}
     items = sort!(unique(reduce(vcat, db; init = T[])))
     sets = [Set(tx) for tx in db]
@@ -31,13 +31,13 @@ end
 random_db(rng, ntrans, nitems, maxlen) =
     [rand(rng, 1:nitems, rand(rng, 1:maxlen)) for _ in 1:ntrans]
 
-# Ví dụ Table 1 trong bài báo: a=1, b=2, c=3, d=4, e=5, f=6, g=7, h=8, i=9
+# Table 1 example from the paper: a=1, b=2, c=3, d=4, e=5, f=6, g=7, h=8, i=9
 const PAPER_DB = [[5, 2, 7, 4], [3, 5, 2, 1], [3, 2, 1, 9], [1, 4, 8], [1, 4, 3, 2, 6]]
-const MINERS = (("Cơ bản", negfin_basic), ("Tối ưu", negfin_optimized), ("Compact", negfin_compact))
+const MINERS = (("Basic", negfin_basic), ("Optimized", negfin_optimized), ("Compact", negfin_compact))
 
 @testset "negFIN" begin
 
-    @testset "Ví dụ trong bài báo (minsup = 0.4)" begin
+    @testset "Paper example (minsup = 0.4)" begin
         expected = Dict([1] => 4, [2] => 4, [3] => 3, [4] => 3, [5] => 2,
                         [1, 2] => 3, [1, 3] => 3, [1, 4] => 2, [2, 3] => 3,
                         [2, 4] => 2, [2, 5] => 2, [1, 2, 3] => 3)
@@ -47,13 +47,13 @@ const MINERS = (("Cơ bản", negfin_basic), ("Tối ưu", negfin_optimized), ("
         @test read_spmf(joinpath(ROOT, "data", "toy", "paper_example.txt")) == PAPER_DB
     end
 
-    @testset "CSDL toy contextPasquier99 (ví dụ của SPMF, minsup = 0.4)" begin
+    @testset "Toy database contextPasquier99 (SPMF example, minsup = 0.4)" begin
         db = read_spmf(joinpath(ROOT, "data", "toy", "contextPasquier99.txt"))
         @test to_dict(negfin_basic(db, 0.4)) == brute_force(db, 0.4)
         @test length(negfin_basic(db, 0.4)) == 15
     end
 
-    @testset "So với vét cạn trên CSDL ngẫu nhiên" begin
+    @testset "Brute-force comparison on random databases" begin
         rng = MersenneTwister(2026)
         for trial in 1:200
             db = random_db(rng, rand(rng, 1:40), rand(rng, 1:12), 8)
@@ -67,25 +67,25 @@ const MINERS = (("Cơ bản", negfin_basic), ("Tối ưu", negfin_optimized), ("
         end
     end
 
-    @testset "Trường hợp biên ($label)" for (label, mine) in MINERS
+    @testset "Edge cases ($label)" for (label, mine) in MINERS
         @test isempty(mine(Vector{Int}[], 0.5))
-        @test isempty(mine([[1, 2], [3, 4]], 1.0))                # không item nào đủ support
-        @test to_dict(mine([[1, 2, 3]], 1.0)) ==                   # 1 giao dịch → mọi tập con
+        @test isempty(mine([[1, 2], [3, 4]], 1.0))                # no item has enough support
+        @test to_dict(mine([[1, 2, 3]], 1.0)) ==                   # 1 transaction → every subset
               Dict([1] => 1, [2] => 1, [3] => 1, [1, 2] => 1, [1, 3] => 1, [2, 3] => 1, [1, 2, 3] => 1)
-        @test to_dict(mine([[1, 1, 2], [2, 2]], 0.5)) ==           # item lặp trong giao dịch
+        @test to_dict(mine([[1, 1, 2], [2, 2]], 0.5)) ==           # repeated items in a transaction
               Dict([1] => 1, [2] => 2, [1, 2] => 1)
-        # Mọi giao dịch giống nhau → toàn bộ item là equivalent (nhánh promotion)
+        # All transactions identical → every item is equivalent (promotion branch)
         db = fill(collect(1:10), 5)
         @test length(mine(db, 0.5)) == 2^10 - 1
-        # Nhiều item hơn 64 → bitmap nhiều word
+        # More than 64 items → multi-word bitmap
         rng = MersenneTwister(7)
         db = [rand(rng, 1:150, 40) for _ in 1:60]
         res = mine(db, 0.15)
         @test !isempty(res)
-        @test all(count(tx -> issubset(P, tx), db) == sup for (P, sup) in res)   # support đếm lại trực tiếp
+        @test all(count(tx -> issubset(P, tx), db) == sup for (P, sup) in res)   # support recounted directly
     end
 
-    @testset "Compact phát theo thứ tự với promotion ở nhiều mức" begin
+    @testset "Compact emits in order with promotion at several levels" begin
         db = [["a", "b", "c", "d"], ["a", "b", "c", "d"], ["a", "b"], ["a", "b"],
               ["b"], ["c", "d"], ["c", "d"], ["d"]]
         streamed = Tuple{Vector{String},Int}[]
@@ -99,15 +99,15 @@ const MINERS = (("Cơ bản", negfin_basic), ("Tối ưu", negfin_optimized), ("
         @test_throws ArgumentError negfin_compact(identity, db, 25)
     end
 
-    @testset "Tỉa nhánh quanh ngưỡng support" begin
+    @testset "Pruning around the support threshold" begin
         db = [[1, 2, 3, 4], [1, 2, 3], [1, 2, 4], [1, 3, 4], [2, 3, 4]]
         result = negfin_optimized(db, 0.6)
-        # Các cặp có support đúng ngưỡng (3), các bộ ba dưới ngưỡng (2).
+        # Pairs have support exactly at the threshold (3), triples below it (2).
         @test to_dict(result) == brute_force(db, 0.6)
         @test length(result) == 10
     end
 
-    @testset "Itemset nằm đúng ngưỡng minsup" begin
+    @testset "Itemsets exactly at the minsup threshold" begin
         db = vcat(fill([1], 7), fill([2], 6), fill([3], 87))
         expected = Dict([1] => 7, [3] => 87)
         higher_threshold = nextfloat(0.07)
@@ -133,7 +133,7 @@ const MINERS = (("Cơ bản", negfin_basic), ("Tối ưu", negfin_optimized), ("
         end
     end
 
-    @testset "minsup không hợp lệ" begin
+    @testset "Invalid minsup" begin
         for minsup in (0.0, -0.1, 1.5, NaN, Inf, -Inf, 0.07f0, Float16(0.07), 7//100, 1, "7%")
             @test_throws ArgumentError min_support_count(5, minsup)
             for (_, mine) in MINERS
@@ -146,10 +146,10 @@ const MINERS = (("Cơ bản", negfin_basic), ("Tối ưu", negfin_optimized), ("
         end
     end
 
-    @testset "I/O định dạng SPMF" begin
+    @testset "SPMF format I/O" begin
         mktempdir() do dir
             input = joinpath(dir, "in.txt")
-            write(input, "# chú thích\n5 2 7 4\n3 5 2 1\n\n3 2 1 9\n@meta\n1 4 8\n1 4 3 2 6\n")
+            write(input, "# comment\n5 2 7 4\n3 5 2 1\n\n3 2 1 9\n@meta\n1 4 8\n1 4 3 2 6\n")
             @test read_spmf(input) == PAPER_DB
 
             out = joinpath(dir, "out.txt")
@@ -161,10 +161,10 @@ const MINERS = (("Cơ bản", negfin_basic), ("Tối ưu", negfin_optimized), ("
         @test parse_minsup("40%") ≈ 0.4
         @test parse_minsup("0.4") ≈ 0.4
         @test min_support_count(5, 0.4) == 2
-        @test min_support_count(10, 0.25) == 3      # làm tròn lên như SPMF
+        @test min_support_count(10, 0.25) == 3      # rounds up like SPMF
     end
 
-    @testset "Tham số dòng lệnh (main.jl)" begin
+    @testset "Command-line arguments (main.jl)" begin
         mktempdir() do dir
             input = joinpath(dir, "in.txt")
             write(input, join([join(t, ' ') for t in PAPER_DB], '\n'))
@@ -177,18 +177,18 @@ const MINERS = (("Cơ bản", negfin_basic), ("Tối ưu", negfin_optimized), ("
             end
             for flag in ("--optimized", "--compact")
                 out = joinpath(dir, lstrip(flag, '-') * ".txt")
-                write(out, "kết quả cũ")
+                write(out, "old result")
                 @test success(pipeline(`$julia $main $flag $input $out 40%`; stdout = devnull))
                 @test read(out) == read(joinpath(dir, "out1.txt"))
             end
-            @test !success(pipeline(`$julia $main $input`; stderr = devnull))      # thiếu tham số
+            @test !success(pipeline(`$julia $main $input`; stderr = devnull))      # missing arguments
 
             for bad_flag in ("--optimize", "-o")
                 unknown_flag = ignorestatus(`$julia $main $bad_flag $input 40%`)
                 flag_error = IOBuffer()
                 process = run(pipeline(unknown_flag; stdout = devnull, stderr = flag_error))
                 @test process.exitcode == 1
-                @test occursin("Cờ không hợp lệ: $bad_flag", String(take!(flag_error)))
+                @test occursin("Invalid flag: $bad_flag", String(take!(flag_error)))
             end
 
             invalid = joinpath(dir, "invalid.txt")
@@ -196,17 +196,17 @@ const MINERS = (("Cơ bản", negfin_basic), ("Tối ưu", negfin_optimized), ("
             command = ignorestatus(`$julia $main $input $invalid 101%`)
             process = run(pipeline(command; stdout = devnull, stderr = error_log))
             @test process.exitcode == 1
-            @test occursin("minsup phải là tỷ lệ", read(error_log, String))
+            @test occursin("minsup must be a ratio", read(error_log, String))
             @test !isfile(invalid)
         end
     end
 
-    @testset "So khớp với SPMF" begin
+    @testset "Comparison with SPMF" begin
         rows = String[]
         for (name, minsup) in CONFIGS
             ref_path = reference_path(name, minsup)
             if !isfile(ref_path)
-                @test_skip "chưa có $ref_path (chạy tests/make_spmf_reference.jl)"
+                @test_skip "missing $ref_path (run tests/make_spmf_reference.jl)"
                 continue
             end
             ref = read_spmf_output(ref_path)
@@ -226,12 +226,12 @@ const MINERS = (("Cơ bản", negfin_basic), ("Tối ưu", negfin_optimized), ("
         if !isempty(rows)
             mkpath(joinpath(ROOT, "results"))
             report = """
-            # So khớp negFIN (Julia) với SPMF
+            # negFIN (Julia) vs SPMF
 
-            Khớp = itemset có trong cả hai với cùng support.
-            Precision = khớp / số itemset của ta; Recall = khớp / số itemset của SPMF.
+            Matched = itemsets present in both with the same support.
+            Precision = matched / our itemset count; Recall = matched / SPMF itemset count.
 
-            | CSDL | minsup | Phiên bản | SPMF | negFIN (Julia) | Khớp | Precision | Recall |
+            | Dataset | minsup | Version | SPMF | negFIN (Julia) | Matched | Precision | Recall |
             |---|---|---|---|---|---|---|---|
             $(join(rows, '\n'))
             """
